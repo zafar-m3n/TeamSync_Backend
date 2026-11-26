@@ -243,9 +243,13 @@ const UP = [
     CONSTRAINT fk_training_assignments_department FOREIGN KEY (department_id) REFERENCES departments(id)
       ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_training_assignments_assigned_by FOREIGN KEY (assigned_by) REFERENCES users(id)
-      ON DELETE SET NULL ON UPDATE CASCADE,
-    CONSTRAINT chk_training_assignments_target CHECK (employee_id IS NOT NULL OR department_id IS NOT NULL)
+      ON DELETE SET NULL ON UPDATE CASCADE
   ) ${TABLE_OPTIONS}`,
+  // "Targets an employee or a department" is enforced by the request validator
+  // (validations/trainingAssignmentValidation.js), not a CHECK constraint: MySQL 8
+  // and MariaDB 10.5+ refuse a CHECK on columns that have a cascading foreign key.
+  // Databases created before this change drop the old CHECK in
+  // 20261126000000-drop-training-assignment-target-check.js.
 ];
 
 const DROP_ORDER = [
