@@ -24,10 +24,32 @@ const assertIsDirectReport = async (req, targetEmployeeId) => {
   return { requesterEmployee, target };
 };
 
+// Create, edit and record actual: anyone who can see every goal (HR/Admin) may act on any
+// employee except themselves — their own goals belong to their manager. Everyone else
+// (managers) only on their current direct reports, which already excludes themselves.
+const assertCanManageGoalFor = async (req, targetEmployeeId) => {
+  const canManageAny = await hasPermission(req.user.roleId, "goals", "view_all");
+  if (!canManageAny) {
+    return assertIsDirectReport(req, targetEmployeeId);
+  }
+
+  const target = await db.Employee.findByPk(targetEmployeeId);
+  if (!target) {
+    throw new AppError("Employee not found", 404, "EMPLOYEE_NOT_FOUND");
+  }
+
+  const requesterEmployee = await getRequesterEmployee(req, { required: false });
+  if (requesterEmployee && requesterEmployee.id === target.id) {
+    throw new AppError("You cannot manage your own goals", 403, "CANNOT_MANAGE_OWN_GOAL");
+  }
+
+  return { requesterEmployee, target };
+};
+
 const createGoal = catchAsync(async (req, res) => {
   const { employeeId, title, description, numericTarget, targetDate } = req.body;
 
-  await assertIsDirectReport(req, employeeId);
+  await assertCanManageGoalFor(req, employeeId);
 
   const goal = await db.Goal.create({
     employeeId,
@@ -141,7 +163,7 @@ const updateGoal = catchAsync(async (req, res) => {
     throw new AppError("Goal not found", 404, "NOT_FOUND");
   }
 
-  await assertIsDirectReport(req, goal.employeeId);
+  await assertCanManageGoalFor(req, goal.employeeId);
 
   await goal.update(req.body);
 
@@ -154,7 +176,7 @@ const recordActual = catchAsync(async (req, res) => {
     throw new AppError("Goal not found", 404, "NOT_FOUND");
   }
 
-  await assertIsDirectReport(req, goal.employeeId);
+  await assertCanManageGoalFor(req, goal.employeeId);
 
   const { actualValue } = req.body;
   const percentComplete = Math.round((actualValue / goal.numericTarget) * 10000) / 100;

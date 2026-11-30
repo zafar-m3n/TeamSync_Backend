@@ -40,7 +40,7 @@ Email goes out on three events only: a submitted request (to the employee's mana
 
 ### Performance Reviews — `/goals`
 
-A lightweight monthly, numeric goal system driven entirely by managers. A manager creates and edits goals for a direct report (title, description, numeric target, target date); at the end of the cycle the manager records the actual achieved value, and the system calculates percent complete (achieved ÷ target) to two decimal places. There are no written reviews, comments, or rating scales. Employees have view-only access to their own goals, managers see their team's, and HR/Admin see all. A manager can delete the goals of their current direct reports; HR/Admin can delete any goal. A goal records which manager created it, but every access check (view, edit, record actual, delete) uses the employee's *current* manager, so goals follow reporting-line changes.
+A lightweight monthly, numeric goal system driven by managers, with HR/Admin able to step in. A manager creates and edits goals for a direct report (title, description, numeric target, target date); at the end of the cycle the manager records the actual achieved value, and the system calculates percent complete (achieved ÷ target) to two decimal places. There are no written reviews, comments, or rating scales. Employees have view-only access to their own goals, managers see their team's, and HR/Admin see all. HR/Admin can also create and edit goals and record actuals for any employee except themselves (their own goals stay with their manager), from the All Goals page; they do not get the Team Goals view. A manager can delete the goals of their current direct reports; HR/Admin can delete any goal. A goal records which manager created it, but every access check (view, edit, record actual, delete) uses the employee's *current* manager, so goals follow reporting-line changes.
 
 ### Training — `/training-categories`, `/training-documents`, `/training-assignments`
 
@@ -60,8 +60,8 @@ Every account holds exactly one role.
 
 | Role | Default access |
 |------|----------------|
-| **Admin** | Full system administration: user accounts, roles, departments, and the permission matrix itself, plus every HR function (employee records, shifts, attendance corrections, holidays, leave types, leave quotas, leave approvals). Can grant any role — including Admin — additional permissions through the matrix. By default Admin is *not* in the manager-driven flows (goal setting, training upload/assignment); those can be added via the matrix if needed. |
-| **HR** | Employee records and accounts, shifts and shift assignment, attendance corrections, holidays, leave types, leave quotas, and leave approvals. Sees org-wide data across all modules. |
+| **Admin** | Full system administration: user accounts, roles, departments, and the permission matrix itself, plus every HR function (employee records, shifts, attendance corrections, holidays, leave types, leave quotas, leave approvals). Can grant any role — including Admin — additional permissions through the matrix. Can create and edit goals and record actuals for any employee except themselves. By default Admin is *not* in the other manager-driven flows (training upload/assignment); those can be added via the matrix if needed. |
+| **HR** | Employee records and accounts, shifts and shift assignment, attendance corrections, holidays, leave types, leave quotas, and leave approvals. Creates and edits goals and records actuals for any employee except themselves. Sees org-wide data across all modules. |
 | **Manager** | Acts on their direct reports only — approves/rejects/cancels their leave, sets and reviews their performance goals, uploads and assigns training, overrides their Absent attendance. Sees team-scoped data. |
 | **Employee** | Clocks in and out; views their own records; submits and cancels their own pending leave requests; views training and goals assigned to them. |
 

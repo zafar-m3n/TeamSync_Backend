@@ -34,9 +34,9 @@ const PERMISSION_MATRIX = [
   { module: "holidays", action: "view", roles: ["Admin", "HR", "Manager", "Employee"] },
 
   // Performance Reviews
-  { module: "goals", action: "create", roles: ["Manager"] },
-  { module: "goals", action: "edit", roles: ["Manager"] },
-  { module: "goals", action: "record_actual", roles: ["Manager"] },
+  { module: "goals", action: "create", roles: ["Manager", "HR", "Admin"] },
+  { module: "goals", action: "edit", roles: ["Manager", "HR", "Admin"] },
+  { module: "goals", action: "record_actual", roles: ["Manager", "HR", "Admin"] },
   { module: "goals", action: "delete", roles: ["Manager", "HR", "Admin"] },
   { module: "goals", action: "view_own", roles: ["Admin", "HR", "Manager", "Employee"] },
   { module: "goals", action: "view_team", roles: ["Manager"] },
