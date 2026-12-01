@@ -2,6 +2,7 @@ const db = require("../models");
 const AppError = require("../utils/AppError");
 const hasPermission = require("../utils/hasPermission");
 const { getRequesterEmployee } = require("./requesterService");
+const { statusFilter } = require("./employmentStatusService");
 
 const { Op } = db.Sequelize;
 
@@ -52,4 +53,22 @@ const assertCanAssignTo = async (req, { employeeIds = [], departmentIds = [] }, 
   return { employees, departments };
 };
 
-module.exports = { getAssignScope, assertCanAssignTo };
+// The option lists for the assign dialog: the same scope, current employees only.
+const listAssignTargets = async (req) => {
+  const scope = await getAssignScope(req);
+  const [employees, departments] = await Promise.all([
+    db.Employee.findAll({
+      where: { ...scope.employeeWhere, ...statusFilter("current", Op) },
+      attributes: ["id", "fullName", "employeeCode", "departmentId"],
+      order: [["fullName", "ASC"]],
+    }),
+    db.Department.findAll({
+      where: scope.departmentWhere,
+      attributes: ["id", "name"],
+      order: [["name", "ASC"]],
+    }),
+  ]);
+  return { employees, departments };
+};
+
+module.exports = { getAssignScope, assertCanAssignTo, listAssignTargets };

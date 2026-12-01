@@ -6,7 +6,7 @@ const { withEmployeeName } = require("../utils/userInclude");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 const hasPermission = require("../utils/hasPermission");
-const { assertCanAssignTo } = require("../services/trainingAssignScope");
+const { assertCanAssignTo, listAssignTargets } = require("../services/trainingAssignScope");
 
 // Mirrors the unique indexes on (document_id, employee_id) and (document_id, department_id).
 const assertNotAssigned = async ({ documentId, employeeId, departmentId }) => {
@@ -21,14 +21,18 @@ const assertNotAssigned = async ({ documentId, employeeId, departmentId }) => {
   }
 };
 
-const createAssignment = catchAsync(async (req, res) => {
-  const { documentId, employeeId, departmentId } = req.body;
-
-  const document = await db.TrainingDocument.findByPk(documentId);
+const findDocumentOr404 = async (documentId, transaction) => {
+  const document = await db.TrainingDocument.findByPk(documentId, { transaction });
   if (!document) {
     throw new AppError("Training document not found", 404, "DOCUMENT_NOT_FOUND");
   }
+  return document;
+};
 
+const createAssignment = catchAsync(async (req, res) => {
+  const { documentId, employeeId, departmentId } = req.body;
+
+  await findDocumentOr404(documentId);
   await assertCanAssignTo(req, {
     employeeIds: employeeId != null ? [employeeId] : [],
     departmentIds: departmentId != null ? [departmentId] : [],
@@ -54,6 +58,52 @@ const createAssignment = catchAsync(async (req, res) => {
 
   return sendSuccess(res, 201, assignment);
 });
+
+const bulkCreateAssignments = catchAsync(async (req, res) => {
+  const { documentId } = req.body;
+  const employeeIds = [...new Set(req.body.employeeIds)];
+  const departmentIds = [...new Set(req.body.departmentIds)];
+
+  const result = await db.sequelize.transaction(async (transaction) => {
+    await findDocumentOr404(documentId, transaction);
+    const { employees, departments } = await assertCanAssignTo(req, { employeeIds, departmentIds }, { transaction });
+
+    const targets = [];
+    if (employeeIds.length) targets.push({ employeeId: { [Op.in]: employeeIds } });
+    if (departmentIds.length) targets.push({ departmentId: { [Op.in]: departmentIds } });
+    const existing = await db.TrainingAssignment.findAll({
+      where: { documentId, [Op.or]: targets },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const assignedEmployees = new Set(existing.map((a) => a.employeeId));
+    const assignedDepartments = new Set(existing.map((a) => a.departmentId));
+
+    const rows = [];
+    const skipped = [];
+    for (const e of employees) {
+      if (assignedEmployees.has(e.id)) skipped.push({ type: "employee", id: e.id, name: e.fullName });
+      else rows.push({ documentId, employeeId: e.id, assignedBy: req.user.id });
+    }
+    for (const d of departments) {
+      if (assignedDepartments.has(d.id)) skipped.push({ type: "department", id: d.id, name: d.name });
+      else rows.push({ documentId, departmentId: d.id, assignedBy: req.user.id });
+    }
+
+    await db.TrainingAssignment.bulkCreate(rows, { transaction });
+    return { created: rows.length, skipped };
+  }).catch((error) => {
+    // A concurrent request won the race to the unique index.
+    if (error.name === "SequelizeUniqueConstraintError") {
+      throw new AppError("Some of these assignments were just created, try again", 409, "ASSIGNMENT_EXISTS");
+    }
+    throw error;
+  });
+
+  return sendSuccess(res, result.created ? 201 : 200, result);
+});
+
+const listTargets = catchAsync(async (req, res) => sendSuccess(res, 200, await listAssignTargets(req)));
 
 const getMyAssignments = catchAsync(async (req, res) => {
   const { page, limit, offset } = parsePagination(req.query);
@@ -115,4 +165,11 @@ const removeAssignment = catchAsync(async (req, res) => {
   return sendDeleted(res, assignment.id, "Assignment removed");
 });
 
-module.exports = { createAssignment, getMyAssignments, listAllAssignments, removeAssignment };
+module.exports = {
+  createAssignment,
+  bulkCreateAssignments,
+  listTargets,
+  getMyAssignments,
+  listAllAssignments,
+  removeAssignment,
+};

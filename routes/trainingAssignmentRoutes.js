@@ -5,7 +5,7 @@ const controller = require("../controllers/trainingAssignmentController");
 const { verifyToken } = require("../middleware/auth");
 const { checkPermission } = require("../middleware/permission");
 const validate = require("../middleware/validate");
-const { createAssignmentSchema } = require("../validations/trainingAssignmentValidation");
+const { createAssignmentSchema, bulkAssignmentSchema } = require("../validations/trainingAssignmentValidation");
 
 router.post(
   "/",
@@ -14,6 +14,14 @@ router.post(
   validate(createAssignmentSchema),
   controller.createAssignment,
 );
+router.post(
+  "/bulk",
+  verifyToken,
+  checkPermission("training", "assign"),
+  validate(bulkAssignmentSchema),
+  controller.bulkCreateAssignments,
+);
+router.get("/targets", verifyToken, checkPermission("training", "assign"), controller.listTargets);
 router.get("/mine", verifyToken, checkPermission("training", "view_own_uploads"), controller.getMyAssignments);
 router.get("/", verifyToken, checkPermission("training", "view_all"), controller.listAllAssignments);
 
