@@ -67,6 +67,12 @@ const assertReferencesExist = async ({ departmentId, shiftId, managerId }) => {
   }
 };
 
+const assertCanSetShift = async (req, fields) => {
+  if (fields.shiftId !== undefined && !(await hasPermission(req.user.roleId, "shifts", "assign"))) {
+    throw new AppError("You do not have permission to assign shifts", 403, "FORBIDDEN");
+  }
+};
+
 // Walks up from the proposed manager; reaching the employee means the change would form a loop.
 const assertValidManager = async (employeeId, managerId) => {
   if (managerId == null) {
@@ -99,6 +105,7 @@ const createEmployee = catchAsync(async (req, res) => {
     ...basicAndEmployment
   } = req.body;
 
+  await assertCanSetShift(req, basicAndEmployment);
   await assertCanAssignRole(req, roleId);
 
   if (await isValueTaken(db.User, "email", email)) {
@@ -232,6 +239,7 @@ const getEmployeeById = catchAsync(async (req, res) => {
 
 const updateEmployee = catchAsync(async (req, res) => {
   const { email, roleId, contact, banking, ...employeeFields } = req.body;
+  await assertCanSetShift(req, employeeFields);
 
   const employee = await db.Employee.findByPk(req.params.id, { include: ["user"] });
 
