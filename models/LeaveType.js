@@ -18,6 +18,14 @@ const LeaveType = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: true,
     },
+    defaultDays: {
+      type: DataTypes.DECIMAL(5, 1),
+      allowNull: false,
+      defaultValue: 0,
+      get() {
+        return parseFloat(this.getDataValue("defaultDays"));
+      },
+    },
   },
   {
     tableName: "leave_types",
