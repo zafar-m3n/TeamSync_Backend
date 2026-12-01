@@ -25,5 +25,6 @@ router.use("/training-documents", require("./trainingDocumentRoutes"));
 router.use("/training-assignments", require("./trainingAssignmentRoutes"));
 router.use("/dashboard", require("./dashboardRoutes"));
 router.use("/notifications", require("./notificationRoutes"));
+router.use("/chat", require("./chatRoutes"));
 
 module.exports = router;

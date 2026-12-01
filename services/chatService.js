@@ -249,8 +249,134 @@ const unreadCounts = async (userId, { conversationIds } = {}) => {
   return Object.fromEntries(rows.map((r) => [r.conversationId, Number(r.n)]));
 };
 
+// ---- Reads ----
+
+const MAX_CONTACTS = 50;
+
+const personView = (user) => ({
+  id: user.id,
+  name: chatName(user),
+  email: user.email,
+  role: user.role?.name ?? null,
+});
+
+const messageView = (message) => ({
+  id: message.id,
+  conversationId: message.conversationId,
+  senderId: message.senderId,
+  body: message.body,
+  createdAt: message.createdAt,
+});
+
+// Active people the user may start a conversation with, matched on name or email.
+const listContacts = async (sender, search = "") => {
+  const db = require("../models");
+  const { Op } = db.Sequelize;
+  const users = await db.User.findAll({
+    where: { id: { [Op.ne]: sender.id }, isActive: true },
+    attributes: ["id", "email", "roleId", "isActive", "deletedAt"],
+    include: chatUserInclude,
+  });
+  const term = search.trim().toLowerCase();
+  return users
+    .filter((user) => canStart(sender, user))
+    .map(personView)
+    .filter((p) => !term || p.name.toLowerCase().includes(term) || p.email.toLowerCase().includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, MAX_CONTACTS);
+};
+
+// The latest undeleted message of each conversation.
+const lastMessages = async (conversationIds) => {
+  const db = require("../models");
+  const { Op } = db.Sequelize;
+  if (!conversationIds.length) return {};
+  const latest = await db.Message.findAll({
+    where: { conversationId: conversationIds },
+    attributes: ["conversationId", [db.sequelize.fn("MAX", db.sequelize.col("id")), "id"]],
+    group: ["conversationId"],
+    raw: true,
+  });
+  const rows = latest.length ? await db.Message.findAll({ where: { id: { [Op.in]: latest.map((r) => r.id) } } }) : [];
+  return Object.fromEntries(rows.map((m) => [m.conversationId, messageView(m)]));
+};
+
+// The user's conversations, newest activity first: the other person, last message, unread
+// count, read-only flag and the other person's read marker (for "Seen"). An empty
+// conversation shows only to the person who opened it, unless asked for by id
+// (`conversationIds` narrows the list to those).
+const listConversations = async (viewer, { conversationIds } = {}) => {
+  const db = require("../models");
+  const mine = await db.ConversationMember.findAll({
+    where: { userId: viewer.id, leftAt: null, ...(conversationIds ? { conversationId: conversationIds } : {}) },
+    include: { association: "conversation" },
+  });
+  if (!mine.length) return [];
+  const ids = mine.map((m) => m.conversationId);
+
+  const [members, latest, unread] = await Promise.all([
+    db.ConversationMember.findAll({ where: { conversationId: ids, leftAt: null } }),
+    lastMessages(ids),
+    unreadCounts(viewer.id, { conversationIds: ids }),
+  ]);
+  const others = members.filter((m) => m.userId !== viewer.id);
+  const users = new Map((await loadChatUsers([...new Set(others.map((m) => m.userId))])).map((u) => [u.id, u]));
+
+  return mine
+    .filter((m) => conversationIds || latest[m.conversationId] || m.conversation.createdBy === viewer.id)
+    .map(({ conversation }) => {
+      const otherMembers = others.filter((m) => m.conversationId === conversation.id);
+      const other = otherMembers[0];
+      const otherUser = other && users.get(other.userId);
+      const lastMessage = latest[conversation.id] ?? null;
+      return {
+        id: conversation.id,
+        type: conversation.type,
+        otherUser: otherUser ? { ...personView(otherUser), active: isChatActive(otherUser) } : null,
+        otherLastReadMessageId: other?.lastReadMessageId ?? null,
+        lastMessage,
+        lastActivityAt: lastMessage?.createdAt ?? conversation.createdAt,
+        unreadCount: unread[conversation.id] ?? 0,
+        readOnly:
+          !otherMembers.length ||
+          !otherMembers.every((m) => chatAccess(viewer, users.get(m.userId), { existing: true })),
+      };
+    })
+    .sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt) || b.id - a.id);
+};
+
+// A page of undeleted messages, oldest first, before the `before` id (newest page if absent).
+const listMessages = async (conversationId, userId, { before, limit }) => {
+  const db = require("../models");
+  const { Op } = db.Sequelize;
+  await getMembership(conversationId, userId);
+  const rows = await db.Message.findAll({
+    where: { conversationId, ...(before ? { id: { [Op.lt]: before } } : {}) },
+    order: [["id", "DESC"]],
+    limit: limit + 1,
+  });
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit).reverse().map(messageView);
+  return { messages: page, hasMore, nextBefore: hasMore ? page[0].id : null };
+};
+
+// Current member ids, used to address socket events.
+const memberIds = async (conversationId) => {
+  const db = require("../models");
+  const rows = await db.ConversationMember.findAll({
+    where: { conversationId, leftAt: null },
+    attributes: ["userId"],
+  });
+  return rows.map((r) => r.userId);
+};
+
 module.exports = {
   MAX_BODY_LENGTH,
+  messageView,
+  listContacts,
+  listConversations,
+  listMessages,
+  memberIds,
   loadChatUser,
   loadChatUsers,
   chatName,
