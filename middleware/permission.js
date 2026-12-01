@@ -2,19 +2,22 @@ const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 const hasPermission = require("../utils/hasPermission");
 
-const checkPermission = (module, action) =>
+// Passes when the role has any one of the given actions on the module.
+const checkAnyPermission = (module, actions) =>
   catchAsync(async (req, res, next) => {
     if (!req.user || !req.user.roleId) {
       throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
     }
 
-    const allowed = await hasPermission(req.user.roleId, module, action);
-
-    if (!allowed) {
-      throw new AppError(`You do not have permission to ${action} ${module}`, 403, "FORBIDDEN");
+    for (const action of actions) {
+      if (await hasPermission(req.user.roleId, module, action)) {
+        return next();
+      }
     }
 
-    next();
+    throw new AppError(`You do not have permission to ${actions.join(" or ")} ${module}`, 403, "FORBIDDEN");
   });
 
-module.exports = { checkPermission };
+const checkPermission = (module, action) => checkAnyPermission(module, [action]);
+
+module.exports = { checkPermission, checkAnyPermission };

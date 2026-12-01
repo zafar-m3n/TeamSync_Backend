@@ -3,6 +3,7 @@ const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { statusFilter } = require("../services/employmentStatusService");
+const shiftAssignment = require("../services/shiftAssignmentService");
 
 const createShift = catchAsync(async (req, res) => {
   const shift = await db.Shift.create(req.body);
@@ -62,4 +63,24 @@ const deleteShift = catchAsync(async (req, res) => {
   return sendDeleted(res, shift.id, "Shift deleted");
 });
 
-module.exports = { createShift, listShifts, getShift, updateShift, deleteShift };
+const targetOf = ({ employeeIds, departmentId, managerId }) => ({ employeeIds, departmentId, managerId });
+
+const previewAssignment = catchAsync(async (req, res) => {
+  const summary = await shiftAssignment.previewAssignment(req.params.id, targetOf(req.body));
+  return sendSuccess(res, 200, summary);
+});
+
+const createAssignment = catchAsync(async (req, res) => {
+  const result = await shiftAssignment.applyAssignment(req.params.id, targetOf(req.body), req.body.mode);
+  return sendSuccess(res, 200, result);
+});
+
+module.exports = {
+  createShift,
+  listShifts,
+  getShift,
+  updateShift,
+  deleteShift,
+  previewAssignment,
+  createAssignment,
+};

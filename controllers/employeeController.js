@@ -11,6 +11,7 @@ const isValueTaken = require("../utils/isValueTaken");
 const { sendUpload } = require("../utils/uploads");
 const { getRequesterEmployee } = require("../services/requesterService");
 const { assertCanAssignRole, assertOutranks } = require("../services/roleRankService");
+const { setEmployeeShift } = require("../services/shiftAssignmentService");
 const {
   blocksAccess,
   resolveStatusFields,
@@ -471,24 +472,7 @@ const deleteDocument = catchAsync(async (req, res) => {
 });
 
 const assignShift = catchAsync(async (req, res) => {
-  const employee = await db.Employee.findByPk(req.params.id);
-
-  if (!employee) {
-    throw new AppError("Employee not found", 404, "NOT_FOUND");
-  }
-
-  const { shiftId } = req.body;
-
-  if (shiftId != null) {
-    const shift = await db.Shift.findByPk(shiftId);
-    if (!shift) {
-      throw new AppError("Shift not found", 404, "SHIFT_NOT_FOUND");
-    }
-  }
-
-  employee.shiftId = shiftId;
-  await employee.save();
-
+  const employee = await setEmployeeShift(req.params.id, req.body.shiftId);
   return sendSuccess(res, 200, employee);
 });
 
