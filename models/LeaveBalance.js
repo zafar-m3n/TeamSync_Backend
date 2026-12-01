@@ -21,10 +21,11 @@ const LeaveBalance = sequelize.define(
       type: DataTypes.SMALLINT.UNSIGNED,
       allowNull: false,
     },
+    // NULL: use the leave type's pro-rated default. A number: HR override.
     totalDays: {
       type: DataTypes.DECIMAL(5, 1),
-      allowNull: false,
-      defaultValue: 0,
+      allowNull: true,
+      defaultValue: null,
     },
     usedDays: {
       type: DataTypes.DECIMAL(5, 1),

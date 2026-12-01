@@ -5,7 +5,7 @@ const { sendSuccess } = require("../utils/apiResponse");
 const hasPermission = require("../utils/hasPermission");
 const { getRequesterEmployee } = require("../services/requesterService");
 const { nowTz } = require("../utils/time");
-const { listBalances, balanceEntry, lockBalance } = require("../services/leaveBalanceService");
+const { listBalances, lockBalance } = require("../services/leaveBalanceService");
 
 const currentYear = () => nowTz().year();
 
@@ -28,7 +28,7 @@ const setLeaveBalance = catchAsync(async (req, res) => {
     throw new AppError("Leave type not found", 404, "LEAVE_TYPE_NOT_FOUND");
   }
 
-  const balance = await db.sequelize.transaction(async (t) => {
+  await db.sequelize.transaction(async (t) => {
     const locked = await lockBalance({ employeeId, leaveTypeId, year }, t, { create: true });
     const usedDays = parseFloat(locked.usedDays);
     if (totalDays < usedDays) {
@@ -42,7 +42,8 @@ const setLeaveBalance = catchAsync(async (req, res) => {
     return locked.update({ totalDays }, { transaction: t });
   });
 
-  return sendSuccess(res, 200, balanceEntry(balance, leaveType));
+  const [entry] = await listBalances(employee.id, year, { leaveTypeId: leaveType.id });
+  return sendSuccess(res, 200, entry);
 });
 
 const getMyLeaveBalance = catchAsync(async (req, res) => {

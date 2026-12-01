@@ -2,7 +2,12 @@ const db = require("../models");
 const AppError = require("../utils/AppError");
 const { dayjs } = require("../utils/time");
 const { leaveDaysForMany } = require("./workingDayService");
-const { lockBalance } = require("./leaveBalanceService");
+const {
+  lockBalance,
+  loadAllowanceContext,
+  pendingDaysByTypeAndYear,
+  remainingDays,
+} = require("./leaveBalanceService");
 
 const { Op } = db.Sequelize;
 
@@ -55,40 +60,19 @@ const insufficientBalance = (year, requested, available) =>
     [{ field: "startDate", message: `Only ${plural(Math.max(0, available))} available in ${year}` }],
   );
 
-// Working days of the employee's other pending requests of this type, per year.
-const pendingDaysByYear = async ({ employeeId, leaveTypeId, years }, transaction) => {
-  const pending = await db.LeaveRequest.findAll({
-    where: {
-      employeeId,
-      leaveTypeId,
-      status: "Pending",
-      startDate: { [Op.lte]: `${Math.max(...years)}-12-31` },
-      endDate: { [Op.gte]: `${Math.min(...years)}-01-01` },
-    },
-    attributes: ["id", "employeeId", "startDate", "endDate", "isHalfDay"],
-    transaction,
-  });
-  const totals = {};
-  for (const { byYear } of (await leaveDaysForMany(pending, { transaction })).values()) {
-    for (const [year, days] of Object.entries(byYear)) {
-      totals[year] = (totals[year] || 0) + days;
-    }
-  }
-  return totals;
-};
-
 // At submit: each year's part must fit in that year's remaining balance of this
 // type, after setting aside what is already pending.
 const assertBalanceForSubmit = async ({ employeeId, leaveTypeId, byYear }, transaction) => {
   const years = Object.keys(byYear).map(Number);
-  const [balances, pending] = await Promise.all([
+  const [{ employee, leaveType }, balances, pending] = await Promise.all([
+    loadAllowanceContext(employeeId, leaveTypeId, transaction),
     db.LeaveBalance.findAll({ where: { employeeId, leaveTypeId, year: years }, transaction }),
-    pendingDaysByYear({ employeeId, leaveTypeId, years }, transaction),
+    pendingDaysByTypeAndYear({ employeeId, leaveTypeId, years }, transaction),
   ]);
   for (const year of years) {
     const balance = balances.find((b) => b.year === year);
-    const remaining = balance ? parseFloat(balance.totalDays) - parseFloat(balance.usedDays) : 0;
-    const available = remaining - (pending[year] || 0);
+    const available =
+      remainingDays(balance, leaveType, employee, year) - (pending[leaveTypeId]?.[year] || 0);
     if (byYear[year] > available) {
       throw insufficientBalance(year, byYear[year], available);
     }
@@ -98,13 +82,14 @@ const assertBalanceForSubmit = async ({ employeeId, leaveTypeId, byYear }, trans
 // At approval: lock each year's balance, check all of them, then deduct each part
 // from its own year. Returns what was deducted, for days_by_year.
 const deductByYear = async ({ employeeId, leaveTypeId, byYear }, transaction) => {
+  const { employee, leaveType } = await loadAllowanceContext(employeeId, leaveTypeId, transaction);
   const parts = Object.entries(byYear).sort(([a], [b]) => a - b);
   const locked = [];
   for (const [year, days] of parts) {
     const balance = await lockBalance({ employeeId, leaveTypeId, year: Number(year) }, transaction, {
       create: true,
     });
-    const remaining = parseFloat(balance.totalDays) - parseFloat(balance.usedDays);
+    const remaining = remainingDays(balance, leaveType, employee, Number(year));
     if (days > remaining) {
       throw insufficientBalance(year, days, remaining);
     }
