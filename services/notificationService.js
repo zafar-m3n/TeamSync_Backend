@@ -1,6 +1,7 @@
 const logger = require("../utils/logger");
 const { sendEmail } = require("../utils/email");
 const hasPermission = require("../utils/hasPermission");
+const { emitToUsers } = require("../config/socket");
 
 // Runs `task` once the response has gone out, so email never delays or fails a
 // request. Errors are logged, never thrown.
@@ -174,8 +175,92 @@ const notifyPasswordReset = async (userId) => {
   );
 };
 
+const DEADLOCK = 1213;
+
+// Adds to the user's unread row for this group, or starts one. The unique key on
+// (user_id, unread_group_key) makes this atomic; LAST_INSERT_ID(id) returns the row id
+// either way. affectedRows is 1 for an insert and 2 for an update.
+const upsertGrouped = async (userId, fields, attempt = 1) => {
+  const db = require("../models");
+  try {
+    const [insertId, affectedRows] = await db.sequelize.query(
+      `INSERT INTO notifications
+        (user_id, type, title, body, link, entity_type, entity_id, group_key, count, created_at, updated_at)
+       VALUES (:userId, :type, :title, :body, :link, :entityType, :entityId, :groupKey, 1, :now, :now)
+       ON DUPLICATE KEY UPDATE
+        id = LAST_INSERT_ID(id), count = count + 1, type = VALUES(type), title = VALUES(title),
+        body = VALUES(body), link = VALUES(link), entity_type = VALUES(entity_type),
+        entity_id = VALUES(entity_id), updated_at = VALUES(updated_at)`,
+      { replacements: { userId, ...fields, now: new Date() }, type: db.Sequelize.QueryTypes.INSERT },
+    );
+    return { id: insertId, created: affectedRows === 1 };
+  } catch (err) {
+    if (err.parent?.errno === DEADLOCK && attempt < 3) {
+      return upsertGrouped(userId, fields, attempt + 1);
+    }
+    throw err;
+  }
+};
+
+const emitSafely = (userId, event, payload) => {
+  try {
+    emitToUsers([userId], event, payload);
+  } catch (err) {
+    logger.error(`Notification emit failed for user ${userId}: ${err.message}`);
+  }
+};
+
+// Creates in-app notifications and pushes them to connected clients. `actorId` is
+// never notified about their own action. With `groupKey`, repeats fold into the
+// user's single unread row for that key (count goes up) instead of adding rows.
+const notify = async (userIds, { type, title, body = null, link = null, entity = null, groupKey = null, actorId = null }) => {
+  const db = require("../models");
+  const recipients = [...new Set(userIds.filter((id) => id != null && id !== actorId))];
+  if (!recipients.length) {
+    return;
+  }
+  const fields = {
+    type,
+    title,
+    body,
+    link,
+    entityType: entity?.type ?? null,
+    entityId: entity?.id ?? null,
+  };
+
+  if (!groupKey) {
+    const rows = await db.Notification.bulkCreate(recipients.map((userId) => ({ userId, ...fields })));
+    rows.forEach((row) => emitSafely(row.userId, "notification:new", row.toJSON()));
+    return;
+  }
+
+  // One user's failure must not stop the others.
+  const results = await Promise.allSettled(
+    recipients.map(async (userId) => {
+      const { id, created } = await upsertGrouped(userId, { ...fields, groupKey });
+      const row = await db.Notification.findByPk(id);
+      emitSafely(userId, created ? "notification:new" : "notification:updated", row.toJSON());
+    }),
+  );
+  results
+    .filter((r) => r.status === "rejected")
+    .forEach((r) => logger.error(`Grouped notification failed: ${r.reason?.message}`));
+};
+
+// Marks the user's unread grouped notification read (e.g. once they open the chat).
+const markGroupRead = async (userId, groupKey) => {
+  const db = require("../models");
+  const [updated] = await db.Notification.update(
+    { readAt: new Date() },
+    { where: { userId, groupKey, readAt: null } },
+  );
+  return updated;
+};
+
 module.exports = {
   afterResponse,
+  notify,
+  markGroupRead,
   notifyLeaveSubmitted,
   notifyLeaveDecision,
   notifyPasswordReset,

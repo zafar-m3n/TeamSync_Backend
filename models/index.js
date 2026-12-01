@@ -18,6 +18,7 @@ const Goal = require("./Goal");
 const TrainingCategory = require("./TrainingCategory");
 const TrainingDocument = require("./TrainingDocument");
 const TrainingAssignment = require("./TrainingAssignment");
+const Notification = require("./Notification");
 
 // ---- Roles & Permissions ----
 Role.hasMany(Permission, { foreignKey: "role_id", as: "permissions" });
@@ -106,6 +107,10 @@ TrainingAssignment.belongsTo(Department, { foreignKey: "department_id", as: "dep
 User.hasMany(TrainingAssignment, { foreignKey: "assigned_by", as: "trainingAssignmentsMade" });
 TrainingAssignment.belongsTo(User, { foreignKey: "assigned_by", as: "assignedByUser" });
 
+// ---- Notifications ----
+User.hasMany(Notification, { foreignKey: "user_id", as: "notifications" });
+Notification.belongsTo(User, { foreignKey: "user_id", as: "user" });
+
 const db = {
   sequelize,
   Sequelize,
@@ -127,6 +132,7 @@ const db = {
   TrainingCategory,
   TrainingDocument,
   TrainingAssignment,
+  Notification,
 };
 
 module.exports = db;
