@@ -21,6 +21,7 @@ const {
   afterResponse,
   notifyLeaveSubmitted,
   notifyLeaveDecision,
+  notifyLeaveCancelled,
 } = require("../services/notificationService");
 const { buildDateFilter } = require("../utils/queryHelpers");
 
@@ -333,6 +334,7 @@ const cancelLeaveRequest = catchAsync(async (req, res) => {
       return locked;
     });
 
+    afterResponse(res, () => notifyLeaveCancelled(cancelled.id, req.user.id));
     return sendSuccess(res, 200, cancelled);
   }
 
