@@ -6,7 +6,7 @@ const { withEmployeeName } = require("../utils/userInclude");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 const hasPermission = require("../utils/hasPermission");
-const { getRequesterEmployee } = require("../services/requesterService");
+const { assertCanAssignTo } = require("../services/trainingAssignScope");
 
 // Mirrors the unique indexes on (document_id, employee_id) and (document_id, department_id).
 const assertNotAssigned = async ({ documentId, employeeId, departmentId }) => {
@@ -29,27 +29,10 @@ const createAssignment = catchAsync(async (req, res) => {
     throw new AppError("Training document not found", 404, "DOCUMENT_NOT_FOUND");
   }
 
-  const requester = await getRequesterEmployee(req);
-
-  if (employeeId != null) {
-    const target = await db.Employee.findByPk(employeeId);
-    if (!target) {
-      throw new AppError("Employee not found", 404, "EMPLOYEE_NOT_FOUND");
-    }
-    if (target.managerId !== requester.id) {
-      throw new AppError("This employee is not your direct report", 403, "NOT_YOUR_DIRECT_REPORT");
-    }
-  }
-
-  if (departmentId != null) {
-    const department = await db.Department.findByPk(departmentId);
-    if (!department) {
-      throw new AppError("Department not found", 404, "DEPARTMENT_NOT_FOUND");
-    }
-    if (department.departmentHeadId !== requester.id) {
-      throw new AppError("You are not the head of this department", 403, "NOT_YOUR_DEPARTMENT");
-    }
-  }
+  await assertCanAssignTo(req, {
+    employeeIds: employeeId != null ? [employeeId] : [],
+    departmentIds: departmentId != null ? [departmentId] : [],
+  });
 
   await assertNotAssigned({ documentId, employeeId, departmentId });
 
