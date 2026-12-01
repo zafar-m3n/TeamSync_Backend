@@ -3,6 +3,7 @@ const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
+const { markRead: markUserRead } = require("../services/notificationService");
 
 const { Op } = db.Sequelize;
 
@@ -45,16 +46,14 @@ const getUnreadCount = catchAsync(async (req, res) => {
 const markRead = catchAsync(async (req, res) => {
   const notification = await findOwnOr404(req);
   if (!notification.readAt) {
-    await notification.update({ readAt: new Date() });
+    await markUserRead(req.user.id, { id: notification.id });
+    await notification.reload();
   }
   return sendSuccess(res, 200, notification);
 });
 
 const markAllRead = catchAsync(async (req, res) => {
-  const [updated] = await db.Notification.update(
-    { readAt: new Date() },
-    { where: { userId: req.user.id, readAt: null } },
-  );
+  const updated = await markUserRead(req.user.id);
   return sendSuccess(res, 200, { updated });
 });
 

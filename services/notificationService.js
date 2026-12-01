@@ -17,19 +17,20 @@ const DEADLOCK = 1213;
 
 // Adds to the user's unread row for this group, or starts one. The unique key on
 // (user_id, unread_group_key) makes this atomic; LAST_INSERT_ID(id) returns the row id
-// either way. affectedRows is 1 for an insert and 2 for an update.
+// either way. affectedRows is 1 for an insert and 2 for an update. Times come from
+// UTC_TIMESTAMP(): a JS Date in raw replacements is written in the server's local zone.
 const upsertGrouped = async (userId, fields, attempt = 1) => {
   const db = require("../models");
   try {
     const [insertId, affectedRows] = await db.sequelize.query(
       `INSERT INTO notifications
         (user_id, type, title, body, link, entity_type, entity_id, group_key, count, created_at, updated_at)
-       VALUES (:userId, :type, :title, :body, :link, :entityType, :entityId, :groupKey, 1, :now, :now)
+       VALUES (:userId, :type, :title, :body, :link, :entityType, :entityId, :groupKey, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
        ON DUPLICATE KEY UPDATE
         id = LAST_INSERT_ID(id), count = count + 1, type = VALUES(type), title = VALUES(title),
         body = VALUES(body), link = VALUES(link), entity_type = VALUES(entity_type),
-        entity_id = VALUES(entity_id), updated_at = VALUES(updated_at)`,
-      { replacements: { userId, ...fields, now: new Date() }, type: db.Sequelize.QueryTypes.INSERT },
+        entity_id = VALUES(entity_id), updated_at = UTC_TIMESTAMP()`,
+      { replacements: { userId, ...fields }, type: db.Sequelize.QueryTypes.INSERT },
     );
     return { id: insertId, created: affectedRows === 1 };
   } catch (err) {
@@ -85,15 +86,22 @@ const notify = async (userIds, { type, title, body = null, link = null, entity =
     .forEach((r) => logger.error(`Grouped notification failed: ${r.reason?.message}`));
 };
 
-// Marks the user's unread grouped notification read (e.g. once they open the chat).
-const markGroupRead = async (userId, groupKey) => {
+// Marks the user's unread notifications read: one (id), one group (groupKey) or all.
+// updated_at is kept as is: it orders the list by the last activity, and reading is not
+// activity (the column would otherwise bump itself via ON UPDATE CURRENT_TIMESTAMP).
+const markRead = async (userId, { id, groupKey } = {}) => {
   const db = require("../models");
-  const [updated] = await db.Notification.update(
-    { readAt: new Date() },
-    { where: { userId, groupKey, readAt: null } },
+  const filters = [id != null && "AND id = :id", groupKey != null && "AND group_key = :groupKey"].filter(Boolean);
+  const [, affected] = await db.sequelize.query(
+    `UPDATE notifications SET read_at = UTC_TIMESTAMP(), updated_at = updated_at
+     WHERE user_id = :userId AND read_at IS NULL ${filters.join(" ")}`,
+    { replacements: { userId, id, groupKey }, type: db.Sequelize.QueryTypes.UPDATE },
   );
-  return updated;
+  return affected;
 };
+
+// Marks the user's unread grouped notification read (e.g. once they open the chat).
+const markGroupRead = (userId, groupKey) => markRead(userId, { groupKey });
 
 // ---- Leave ----
 
@@ -384,6 +392,7 @@ const notifyPasswordReset = async (userId) => {
 module.exports = {
   afterResponse,
   notify,
+  markRead,
   markGroupRead,
   notifyLeaveSubmitted,
   notifyLeaveDecision,
