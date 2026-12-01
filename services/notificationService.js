@@ -19,18 +19,19 @@ const DEADLOCK = 1213;
 // (user_id, unread_group_key) makes this atomic; LAST_INSERT_ID(id) returns the row id
 // either way. affectedRows is 1 for an insert and 2 for an update. Times come from
 // UTC_TIMESTAMP(): a JS Date in raw replacements is written in the server's local zone.
+// `count` sets the row's count outright (e.g. unread chat messages); null adds one.
 const upsertGrouped = async (userId, fields, attempt = 1) => {
   const db = require("../models");
   try {
     const [insertId, affectedRows] = await db.sequelize.query(
       `INSERT INTO notifications
         (user_id, type, title, body, link, entity_type, entity_id, group_key, count, created_at, updated_at)
-       VALUES (:userId, :type, :title, :body, :link, :entityType, :entityId, :groupKey, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+       VALUES (:userId, :type, :title, :body, :link, :entityType, :entityId, :groupKey, COALESCE(:count, 1), UTC_TIMESTAMP(), UTC_TIMESTAMP())
        ON DUPLICATE KEY UPDATE
-        id = LAST_INSERT_ID(id), count = count + 1, type = VALUES(type), title = VALUES(title),
+        id = LAST_INSERT_ID(id), count = COALESCE(:count, count + 1), type = VALUES(type), title = VALUES(title),
         body = VALUES(body), link = VALUES(link), entity_type = VALUES(entity_type),
         entity_id = VALUES(entity_id), updated_at = UTC_TIMESTAMP()`,
-      { replacements: { userId, ...fields }, type: db.Sequelize.QueryTypes.INSERT },
+      { replacements: { userId, count: null, ...fields }, type: db.Sequelize.QueryTypes.INSERT },
     );
     return { id: insertId, created: affectedRows === 1 };
   } catch (err) {
@@ -52,7 +53,10 @@ const emitSafely = (userId, event, payload) => {
 // Creates in-app notifications and pushes them to connected clients. `actorId` is
 // never notified about their own action. With `groupKey`, repeats fold into the
 // user's single unread row for that key (count goes up) instead of adding rows.
-const notify = async (userIds, { type, title, body = null, link = null, entity = null, groupKey = null, actorId = null }) => {
+const notify = async (
+  userIds,
+  { type, title, body = null, link = null, entity = null, groupKey = null, count = null, actorId = null },
+) => {
   const db = require("../models");
   const recipients = [...new Set(userIds.filter((id) => id != null && id !== actorId))];
   if (!recipients.length) {
@@ -76,7 +80,7 @@ const notify = async (userIds, { type, title, body = null, link = null, entity =
   // One user's failure must not stop the others.
   const results = await Promise.allSettled(
     recipients.map(async (userId) => {
-      const { id, created } = await upsertGrouped(userId, { ...fields, groupKey });
+      const { id, created } = await upsertGrouped(userId, { ...fields, groupKey, count });
       const row = await db.Notification.findByPk(id);
       emitSafely(userId, created ? "notification:new" : "notification:updated", row.toJSON());
     }),
@@ -100,8 +104,37 @@ const markRead = async (userId, { id, groupKey } = {}) => {
   return affected;
 };
 
-// Marks the user's unread grouped notification read (e.g. once they open the chat).
-const markGroupRead = (userId, groupKey) => markRead(userId, { groupKey });
+// Marks the user's unread grouped notification read (e.g. once they open the chat) and tells
+// their open tabs so the bell updates.
+const markGroupRead = async (userId, groupKey) => {
+  const affected = await markRead(userId, { groupKey });
+  if (affected) emitSafely(userId, "notification:read", { groupKey });
+  return affected;
+};
+
+// Rewrites the user's unread grouped notification in place (count, title, body) without
+// moving it up the list; does nothing if there is none. Returns whether one was changed.
+const updateUnreadGroup = async (userId, groupKey, { title, body, count }) => {
+  const db = require("../models");
+  const row = await db.Notification.findOne({ where: { userId, groupKey, readAt: null } });
+  if (!row) return false;
+  await db.sequelize.query(
+    `UPDATE notifications SET title = :title, body = :body, count = :count, updated_at = updated_at
+     WHERE id = :id AND read_at IS NULL`,
+    { replacements: { id: row.id, title, body, count }, type: db.Sequelize.QueryTypes.UPDATE },
+  );
+  await row.reload();
+  emitSafely(userId, "notification:updated", row.toJSON());
+  return true;
+};
+
+// Deletes the user's unread grouped notification, e.g. when everything it counted is gone.
+const removeUnreadGroup = async (userId, groupKey) => {
+  const db = require("../models");
+  const removed = await db.Notification.destroy({ where: { userId, groupKey, readAt: null } });
+  if (removed) emitSafely(userId, "notification:removed", { groupKey });
+  return removed;
+};
 
 // ---- Leave ----
 
@@ -394,6 +427,8 @@ module.exports = {
   notify,
   markRead,
   markGroupRead,
+  updateUnreadGroup,
+  removeUnreadGroup,
   notifyLeaveSubmitted,
   notifyLeaveDecision,
   notifyLeaveCancelled,

@@ -4,11 +4,12 @@ const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { emitToUsers } = require("../config/socket");
 const { afterResponse } = require("../services/notificationService");
 const chat = require("../services/chatService");
+const chatNotifications = require("../services/chatNotificationService");
 
 // Sockets only push: every write happens here, then members' rooms hear about it once the
-// response has gone out.
-const emitToMembers = (res, conversationId, event, payload) =>
-  afterResponse(res, async () => emitToUsers(await chat.memberIds(conversationId), event, payload));
+// response has gone out (afterResponse: failures are logged, never returned).
+const emitToMembers = async (conversationId, event, payload) =>
+  emitToUsers(await chat.memberIds(conversationId), event, payload);
 
 const requester = async (req) => {
   const user = await chat.loadChatUser(req.user.id);
@@ -41,19 +42,26 @@ const listMessages = catchAsync(async (req, res) => {
 const sendMessage = catchAsync(async (req, res) => {
   const sender = await requester(req);
   const message = chat.messageView(await chat.sendMessage(req.params.id, sender, req.body.body));
-  emitToMembers(res, message.conversationId, "chat:message", {
-    conversationId: message.conversationId,
-    message,
-    senderName: chat.chatName(sender),
+  // The message goes out first, then bell items (or an instant read for anyone viewing it).
+  afterResponse(res, async () => {
+    await emitToMembers(message.conversationId, "chat:message", {
+      conversationId: message.conversationId,
+      message,
+      senderName: chat.chatName(sender),
+    });
+    await chatNotifications.notifyChatMessage(message, sender);
   });
   return sendSuccess(res, 201, message);
 });
 
 const deleteMessage = catchAsync(async (req, res) => {
   const message = await chat.deleteMessage(req.params.id, req.user.id);
-  emitToMembers(res, message.conversationId, "chat:message_deleted", {
-    conversationId: message.conversationId,
-    messageId: message.id,
+  afterResponse(res, async () => {
+    await emitToMembers(message.conversationId, "chat:message_deleted", {
+      conversationId: message.conversationId,
+      messageId: message.id,
+    });
+    await chatNotifications.syncAfterDelete(message);
   });
   return sendDeleted(res, message.id, "Message deleted");
 });
@@ -61,7 +69,10 @@ const deleteMessage = catchAsync(async (req, res) => {
 const markRead = catchAsync(async (req, res) => {
   const conversationId = req.params.id;
   const lastReadMessageId = await chat.markRead(conversationId, req.user.id, req.body.messageId);
-  emitToMembers(res, conversationId, "chat:read", { conversationId, userId: req.user.id, lastReadMessageId });
+  afterResponse(res, async () => {
+    await emitToMembers(conversationId, "chat:read", { conversationId, userId: req.user.id, lastReadMessageId });
+    await chatNotifications.syncAfterRead(conversationId, req.user.id);
+  });
   return sendSuccess(res, 200, { conversationId, lastReadMessageId });
 });
 

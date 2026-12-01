@@ -31,6 +31,15 @@ const initSocket = (server) => {
   io.on("connection", (socket) => {
     socket.join(userRoom(socket.data.userId));
 
+    // The conversation this tab has open while visible (null otherwise). Kept in this
+    // process's memory, which is one reason the API must run as a single process. It only
+    // decides whether the user themselves is notified, so it is not checked further.
+    socket.data.viewingConversationId = null;
+    socket.on("chat:viewing", (payload) => {
+      const id = Number(payload?.conversationId);
+      socket.data.viewingConversationId = Number.isInteger(id) && id > 0 ? id : null;
+    });
+
     // A live socket must not outlast its token.
     if (socket.data.expiresAt) {
       const timer = setTimeout(
@@ -57,4 +66,11 @@ const disconnectUser = (userId) => {
   io.in(userRoom(userId)).disconnectSockets(true);
 };
 
-module.exports = { initSocket, emitToUsers, disconnectUser };
+// Whether any of the user's tabs has this conversation open and visible.
+const isViewing = async (userId, conversationId) => {
+  if (!io) return false;
+  const sockets = await io.in(userRoom(userId)).fetchSockets();
+  return sockets.some((s) => s.data.viewingConversationId === Number(conversationId));
+};
+
+module.exports = { initSocket, emitToUsers, disconnectUser, isViewing };
