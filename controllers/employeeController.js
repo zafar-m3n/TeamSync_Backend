@@ -12,6 +12,7 @@ const { sendUpload } = require("../utils/uploads");
 const { getRequesterEmployee } = require("../services/requesterService");
 const { assertCanAssignRole, assertOutranks } = require("../services/roleRankService");
 const { setEmployeeShift } = require("../services/shiftAssignmentService");
+const { afterResponse, notifyShiftChanged } = require("../services/notificationService");
 const {
   blocksAccess,
   resolveStatusFields,
@@ -152,6 +153,12 @@ const createEmployee = catchAsync(async (req, res) => {
     return { employee: createdEmployee, user: createdUser };
   });
 
+  if (employee.shiftId != null) {
+    afterResponse(res, () =>
+      notifyShiftChanged({ employeeIds: [employee.id], shiftId: employee.shiftId, actorId: req.user.id }),
+    );
+  }
+
   return sendSuccess(res, 201, {
     employee,
     user: { id: user.id, email: user.email, roleId: user.roleId },
@@ -281,6 +288,7 @@ const updateEmployee = catchAsync(async (req, res) => {
   await assertReferencesExist(employeeFields);
   await assertValidManager(employee.id, employeeFields.managerId);
 
+  const shiftChanged = employeeFields.shiftId !== undefined && employeeFields.shiftId !== employee.shiftId;
   const status = resolveStatusFields(employee, employeeFields);
   const statusChanged =
     status.employmentStatus !== employee.employmentStatus ||
@@ -336,6 +344,11 @@ const updateEmployee = catchAsync(async (req, res) => {
 
   const updated = await db.Employee.findByPk(employee.id, { include: DETAIL_INCLUDES });
 
+  if (shiftChanged) {
+    afterResponse(res, () =>
+      notifyShiftChanged({ employeeIds: [employee.id], shiftId: updated.shiftId, actorId: req.user.id }),
+    );
+  }
   return sendSuccess(res, 200, fullShape(updated));
 });
 
@@ -472,7 +485,12 @@ const deleteDocument = catchAsync(async (req, res) => {
 });
 
 const assignShift = catchAsync(async (req, res) => {
-  const employee = await setEmployeeShift(req.params.id, req.body.shiftId);
+  const { employee, changed } = await setEmployeeShift(req.params.id, req.body.shiftId);
+  if (changed) {
+    afterResponse(res, () =>
+      notifyShiftChanged({ employeeIds: [employee.id], shiftId: employee.shiftId, actorId: req.user.id }),
+    );
+  }
   return sendSuccess(res, 200, employee);
 });
 

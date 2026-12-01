@@ -247,6 +247,97 @@ const notifyLeaveCancelled = async (requestId, actorId) => {
   });
 };
 
+// ---- Training, shifts and goals ----
+
+// Active login accounts behind these employees (current employees in these departments,
+// when departmentIds are given).
+const activeUserIdsFor = async ({ employeeIds = [], departmentIds = [] }) => {
+  const db = require("../models");
+  const { Op } = db.Sequelize;
+  const { statusFilter } = require("./employmentStatusService");
+  const targets = [];
+  if (employeeIds.length) targets.push({ id: { [Op.in]: employeeIds } });
+  if (departmentIds.length) {
+    targets.push({ [Op.and]: [{ departmentId: { [Op.in]: departmentIds } }, statusFilter("current", Op)] });
+  }
+  if (!targets.length) {
+    return [];
+  }
+  const employees = await db.Employee.findAll({
+    where: { [Op.or]: targets },
+    attributes: ["userId"],
+    include: { association: "user", attributes: [], where: { isActive: true } },
+  });
+  return employees.map((e) => e.userId);
+};
+
+// New assignments only: the assigned employees plus the current members of assigned departments.
+const notifyTrainingAssigned = async ({ documentId, employeeIds, departmentIds, actorId }) => {
+  const db = require("../models");
+  const [document, userIds] = await Promise.all([
+    db.TrainingDocument.findByPk(documentId, { attributes: ["id", "title"] }),
+    activeUserIdsFor({ employeeIds, departmentIds }),
+  ]);
+  if (!document) {
+    return;
+  }
+  await notify(userIds, {
+    type: "training_assigned",
+    title: "New training assigned",
+    body: document.title,
+    link: "/my-training",
+    entity: { type: "training_document", id: document.id },
+    actorId,
+  });
+};
+
+// Employees whose shift actually changed; shiftId null means it was removed.
+const notifyShiftChanged = async ({ employeeIds, shiftId, actorId }) => {
+  const db = require("../models");
+  const [shift, userIds] = await Promise.all([
+    shiftId ? db.Shift.findByPk(shiftId, { attributes: ["id", "name", "startTime", "endTime"] }) : null,
+    activeUserIdsFor({ employeeIds }),
+  ]);
+  const hhmm = (time) => String(time).slice(0, 5);
+  await notify(userIds, {
+    type: "shift_changed",
+    title: shift ? "Your shift has changed" : "Your shift was removed",
+    body: shift ? `${shift.name} (${hhmm(shift.startTime)}–${hhmm(shift.endTime)})` : null,
+    link: "/my-profile",
+    entity: shift ? { type: "shift", id: shift.id } : null,
+    actorId,
+  });
+};
+
+const GOAL_MESSAGES = {
+  created: { type: "goal_created", title: (g) => `New goal: ${g.title}` },
+  updated: { type: "goal_updated", title: (g) => `Goal updated: ${g.title}` },
+  actual: { type: "goal_progress", title: (g) => `Progress recorded: ${g.title}` },
+};
+
+const notifyGoalChange = async (goalId, change, actorId) => {
+  const db = require("../models");
+  const goal = await db.Goal.findByPk(goalId, {
+    include: { association: "employee", attributes: ["userId"], include: { association: "user", attributes: ["isActive"] } },
+  });
+  if (!goal?.employee?.user?.isActive) {
+    return;
+  }
+  const message = GOAL_MESSAGES[change];
+  const body =
+    change === "actual"
+      ? `${Number(goal.actualValue)} of ${Number(goal.numericTarget)} (${Number(goal.percentComplete)}%)`
+      : `Target ${Number(goal.numericTarget)} by ${goal.targetDate}`;
+  await notify([goal.employee.userId], {
+    type: message.type,
+    title: message.title(goal),
+    body,
+    link: "/my-goals",
+    entity: { type: "goal", id: goal.id },
+    actorId,
+  });
+};
+
 // ---- Email (password reset only) ----
 
 const escapeHtml = (value) =>
@@ -297,5 +388,8 @@ module.exports = {
   notifyLeaveSubmitted,
   notifyLeaveDecision,
   notifyLeaveCancelled,
+  notifyTrainingAssigned,
+  notifyShiftChanged,
+  notifyGoalChange,
   notifyPasswordReset,
 };

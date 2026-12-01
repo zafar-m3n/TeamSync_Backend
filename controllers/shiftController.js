@@ -2,6 +2,7 @@ const db = require("../models");
 const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
+const { afterResponse, notifyShiftChanged } = require("../services/notificationService");
 const { statusFilter } = require("../services/employmentStatusService");
 const shiftAssignment = require("../services/shiftAssignmentService");
 
@@ -71,7 +72,14 @@ const previewAssignment = catchAsync(async (req, res) => {
 });
 
 const createAssignment = catchAsync(async (req, res) => {
-  const result = await shiftAssignment.applyAssignment(req.params.id, targetOf(req.body), req.body.mode);
+  const { changedEmployeeIds, ...result } = await shiftAssignment.applyAssignment(
+    req.params.id,
+    targetOf(req.body),
+    req.body.mode,
+  );
+  afterResponse(res, () =>
+    notifyShiftChanged({ employeeIds: changedEmployeeIds, shiftId: Number(req.params.id), actorId: req.user.id }),
+  );
   return sendSuccess(res, 200, result);
 });
 

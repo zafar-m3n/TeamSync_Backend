@@ -73,6 +73,7 @@ const applyAssignment = (shiftId, target, mode) =>
       await db.Employee.update({ shiftId }, { where: { id: { [Op.in]: ids } }, transaction });
     }
     return {
+      changedEmployeeIds: ids,
       updated: ids.length,
       skipped: employees.length - ids.length,
       excluded: excludedCount(target, employees),
@@ -80,6 +81,7 @@ const applyAssignment = (shiftId, target, mode) =>
   });
 
 // Single-employee change (shiftId may be null to clear it), through the same resolver.
+// Resolves to { employee, changed }.
 const setEmployeeShift = async (employeeId, shiftId) => {
   const result = await applyAssignment(shiftId, { employeeIds: [employeeId] }, "replace");
   if (result.excluded > 0) {
@@ -88,7 +90,7 @@ const setEmployeeShift = async (employeeId, shiftId) => {
     }
     throw new AppError("This employee has left and cannot be given a shift", 400, "EMPLOYEE_NOT_ELIGIBLE");
   }
-  return db.Employee.findByPk(employeeId);
+  return { employee: await db.Employee.findByPk(employeeId), changed: result.updated > 0 };
 };
 
 module.exports = { ASSIGN_MODES, resolveTargets, previewAssignment, applyAssignment, setEmployeeShift };

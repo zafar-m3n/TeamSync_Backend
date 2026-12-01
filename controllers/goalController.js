@@ -8,6 +8,7 @@ const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 const hasPermission = require("../utils/hasPermission");
 const { getRequesterEmployee } = require("../services/requesterService");
+const { afterResponse, notifyGoalChange } = require("../services/notificationService");
 
 const assertIsDirectReport = async (req, targetEmployeeId) => {
   const requesterEmployee = await getRequesterEmployee(req);
@@ -60,6 +61,7 @@ const createGoal = catchAsync(async (req, res) => {
     targetDate,
   });
 
+  afterResponse(res, () => notifyGoalChange(goal.id, "created", req.user.id));
   return sendSuccess(res, 201, goal);
 });
 
@@ -167,6 +169,7 @@ const updateGoal = catchAsync(async (req, res) => {
 
   await goal.update(req.body);
 
+  afterResponse(res, () => notifyGoalChange(goal.id, "updated", req.user.id));
   return sendSuccess(res, 200, goal);
 });
 
@@ -183,6 +186,7 @@ const recordActual = catchAsync(async (req, res) => {
 
   await goal.update({ actualValue, percentComplete });
 
+  afterResponse(res, () => notifyGoalChange(goal.id, "actual", req.user.id));
   return sendSuccess(res, 200, goal);
 });
 

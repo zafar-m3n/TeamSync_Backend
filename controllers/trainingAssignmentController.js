@@ -7,6 +7,7 @@ const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 const hasPermission = require("../utils/hasPermission");
 const { assertCanAssignTo, listAssignTargets } = require("../services/trainingAssignScope");
+const { afterResponse, notifyTrainingAssigned } = require("../services/notificationService");
 
 const findDocumentOr404 = async (documentId, transaction) => {
   const document = await db.TrainingDocument.findByPk(documentId, { transaction });
@@ -48,7 +49,7 @@ const bulkCreateAssignments = catchAsync(async (req, res) => {
     }
 
     await db.TrainingAssignment.bulkCreate(rows, { transaction });
-    return { created: rows.length, skipped };
+    return { created: rows.length, skipped, rows };
   }).catch((error) => {
     // A concurrent request won the race to the unique index.
     if (error.name === "SequelizeUniqueConstraintError") {
@@ -57,7 +58,18 @@ const bulkCreateAssignments = catchAsync(async (req, res) => {
     throw error;
   });
 
-  return sendSuccess(res, result.created ? 201 : 200, result);
+  const { rows: created, ...summary } = result;
+  if (created.length) {
+    afterResponse(res, () =>
+      notifyTrainingAssigned({
+        documentId,
+        employeeIds: created.filter((r) => r.employeeId).map((r) => r.employeeId),
+        departmentIds: created.filter((r) => r.departmentId).map((r) => r.departmentId),
+        actorId: req.user.id,
+      }),
+    );
+  }
+  return sendSuccess(res, summary.created ? 201 : 200, summary);
 });
 
 const listTargets = catchAsync(async (req, res) => sendSuccess(res, 200, await listAssignTargets(req)));
