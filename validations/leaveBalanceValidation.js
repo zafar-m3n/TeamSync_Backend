@@ -7,7 +7,8 @@ const setLeaveBalanceSchema = z.object({
     leaveTypeId: z.coerce.number().int().positive(),
   }),
   body: z.object({
-    totalDays: z.number().min(0),
+    // null clears the override, so the type's pro-rated default applies again.
+    totalDays: z.number().min(0).nullable(),
   }),
 });
 

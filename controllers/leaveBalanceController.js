@@ -5,7 +5,7 @@ const { sendSuccess } = require("../utils/apiResponse");
 const hasPermission = require("../utils/hasPermission");
 const { getRequesterEmployee } = require("../services/requesterService");
 const { nowTz } = require("../utils/time");
-const { listBalances, lockBalance } = require("../services/leaveBalanceService");
+const { listBalances, lockBalance, effectiveTotal } = require("../services/leaveBalanceService");
 
 const currentYear = () => nowTz().year();
 
@@ -31,9 +31,12 @@ const setLeaveBalance = catchAsync(async (req, res) => {
   await db.sequelize.transaction(async (t) => {
     const locked = await lockBalance({ employeeId, leaveTypeId, year }, t, { create: true });
     const usedDays = parseFloat(locked.usedDays);
-    if (totalDays < usedDays) {
+    const newTotal = effectiveTotal({ totalDays }, leaveType, employee, year);
+    if (newTotal < usedDays) {
       throw new AppError(
-        `Total days cannot be below the ${usedDays} day(s) already used`,
+        totalDays === null
+          ? `The default of ${newTotal} day(s) is below the ${usedDays} day(s) already used`
+          : `Total days cannot be below the ${usedDays} day(s) already used`,
         400,
         "TOTAL_BELOW_USED",
         [{ field: "totalDays", message: `Must be at least ${usedDays} (already used)` }],
