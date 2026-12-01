@@ -5,15 +5,8 @@ const controller = require("../controllers/trainingAssignmentController");
 const { verifyToken } = require("../middleware/auth");
 const { checkPermission } = require("../middleware/permission");
 const validate = require("../middleware/validate");
-const { createAssignmentSchema, bulkAssignmentSchema } = require("../validations/trainingAssignmentValidation");
+const { bulkAssignmentSchema } = require("../validations/trainingAssignmentValidation");
 
-router.post(
-  "/",
-  verifyToken,
-  checkPermission("training", "assign"),
-  validate(createAssignmentSchema),
-  controller.createAssignment,
-);
 router.post(
   "/bulk",
   verifyToken,

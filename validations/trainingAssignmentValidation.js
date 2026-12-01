@@ -1,18 +1,5 @@
 const { z } = require("zod");
 
-const createAssignmentSchema = z.object({
-  body: z
-    .object({
-      documentId: z.number().int().positive(),
-      employeeId: z.number().int().positive().optional(),
-      departmentId: z.number().int().positive().optional(),
-    })
-    .refine((data) => data.employeeId != null || data.departmentId != null, {
-      message: "An assignment must target an employee, a department, or both",
-      path: ["employeeId"],
-    }),
-});
-
 const idList = z.array(z.number().int().positive()).max(500).default([]);
 
 const bulkAssignmentSchema = z.object({
@@ -28,4 +15,4 @@ const bulkAssignmentSchema = z.object({
     }),
 });
 
-module.exports = { createAssignmentSchema, bulkAssignmentSchema };
+module.exports = { bulkAssignmentSchema };
