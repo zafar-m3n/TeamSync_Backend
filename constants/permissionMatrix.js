@@ -45,8 +45,8 @@ const PERMISSION_MATRIX = [
   // Training
   { module: "training_categories", action: "manage", roles: ["HR", "Admin"] },
   { module: "training_categories", action: "view", roles: ["Admin", "HR", "Manager", "Employee"] },
-  { module: "training", action: "upload", roles: ["Manager"] },
-  { module: "training", action: "assign", roles: ["Manager"] },
+  { module: "training", action: "upload", roles: ["Manager", "HR", "Admin"] },
+  { module: "training", action: "assign", roles: ["Manager", "HR", "Admin"] },
   { module: "training", action: "remove_assignment", roles: ["Manager", "HR", "Admin"] },
   { module: "training", action: "view_assigned", roles: ["Admin", "HR", "Manager", "Employee"] },
   { module: "training", action: "view_own_uploads", roles: ["Manager"] },
