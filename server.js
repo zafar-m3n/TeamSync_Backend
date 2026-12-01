@@ -1,6 +1,7 @@
 require("dotenv").config();
 require("colors");
 
+const http = require("http");
 const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
@@ -12,6 +13,7 @@ const { testConnection } = require("./config/database");
 const logger = require("./utils/logger");
 const { scheduleAttendanceCron } = require("./jobs/attendanceCron");
 const { parseTrustProxy } = require("./utils/trustProxy");
+const { initSocket } = require("./config/socket");
 
 const app = express();
 
@@ -50,7 +52,9 @@ const start = async () => {
 
     scheduleAttendanceCron();
 
-    app.listen(PORT, () => {
+    const server = http.createServer(app);
+    initSocket(server);
+    server.listen(PORT, () => {
       logger.success(`TeamSync API running on port ${PORT} [${process.env.NODE_TEAMSYNC_NODE_ENV}]`);
     });
   } catch (err) {

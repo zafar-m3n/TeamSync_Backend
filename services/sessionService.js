@@ -30,9 +30,16 @@ const signToken = (user) =>
     { expiresIn: process.env.NODE_TEAMSYNC_JWT_EXPIRES_IN },
   );
 
-const revokeSessions = (userId, options = {}) => {
+// Live sockets are dropped only once the revocation is committed, so a rollback signs no one out.
+const revokeSessions = async (userId, options = {}) => {
   const db = require("../models");
-  return db.User.increment("tokenVersion", { where: { id: userId }, ...options });
+  const { disconnectUser } = require("../config/socket");
+  await db.User.increment("tokenVersion", { where: { id: userId }, ...options });
+  if (options.transaction) {
+    options.transaction.afterCommit(() => disconnectUser(userId));
+  } else {
+    disconnectUser(userId);
+  }
 };
 
 // Sets a new password and revokes the user's existing sessions in one transaction.

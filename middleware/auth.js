@@ -2,15 +2,14 @@ const jwt = require("jsonwebtoken");
 const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 
-const verifyToken = catchAsync(async (req, res, next) => {
+// Shared by HTTP requests and socket handshakes: valid signature, active user,
+// matching token version. Resolves to { user, decoded } or throws a 401 AppError.
+const authenticateToken = async (token) => {
   const db = require("../models");
-  const authHeader = req.headers.authorization;
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!token) {
     throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
   }
-
-  const token = authHeader.split(" ")[1];
 
   let decoded;
   try {
@@ -32,6 +31,18 @@ const verifyToken = catchAsync(async (req, res, next) => {
     throw new AppError("Session has ended, please log in again", 401, "TOKEN_REVOKED");
   }
 
+  return { user, decoded };
+};
+
+const verifyToken = catchAsync(async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
+  }
+
+  const { user } = await authenticateToken(authHeader.split(" ")[1]);
+
   req.user = {
     id: user.id,
     roleId: user.roleId,
@@ -41,4 +52,4 @@ const verifyToken = catchAsync(async (req, res, next) => {
   next();
 });
 
-module.exports = { verifyToken };
+module.exports = { verifyToken, authenticateToken };
