@@ -19,6 +19,9 @@ const TrainingCategory = require("./TrainingCategory");
 const TrainingDocument = require("./TrainingDocument");
 const TrainingAssignment = require("./TrainingAssignment");
 const Notification = require("./Notification");
+const Conversation = require("./Conversation");
+const ConversationMember = require("./ConversationMember");
+const Message = require("./Message");
 
 // ---- Roles & Permissions ----
 Role.hasMany(Permission, { foreignKey: "role_id", as: "permissions" });
@@ -111,6 +114,25 @@ TrainingAssignment.belongsTo(User, { foreignKey: "assigned_by", as: "assignedByU
 User.hasMany(Notification, { foreignKey: "user_id", as: "notifications" });
 Notification.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
+// ---- Chat ----
+Conversation.hasMany(ConversationMember, { foreignKey: "conversation_id", as: "members" });
+ConversationMember.belongsTo(Conversation, { foreignKey: "conversation_id", as: "conversation" });
+
+User.hasMany(ConversationMember, { foreignKey: "user_id", as: "conversationMemberships" });
+ConversationMember.belongsTo(User, { foreignKey: "user_id", as: "user" });
+
+Conversation.hasMany(Message, { foreignKey: "conversation_id", as: "messages" });
+Message.belongsTo(Conversation, { foreignKey: "conversation_id", as: "conversation" });
+
+User.hasMany(Message, { foreignKey: "sender_id", as: "sentMessages" });
+Message.belongsTo(User, { foreignKey: "sender_id", as: "sender" });
+
+Department.hasMany(Conversation, { foreignKey: "department_id", as: "conversations" });
+Conversation.belongsTo(Department, { foreignKey: "department_id", as: "department" });
+
+User.hasMany(Conversation, { foreignKey: "created_by", as: "conversationsCreated" });
+Conversation.belongsTo(User, { foreignKey: "created_by", as: "creator" });
+
 const db = {
   sequelize,
   Sequelize,
@@ -133,6 +155,9 @@ const db = {
   TrainingDocument,
   TrainingAssignment,
   Notification,
+  Conversation,
+  ConversationMember,
+  Message,
 };
 
 module.exports = db;
