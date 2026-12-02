@@ -7,22 +7,18 @@ const { PERMISSION_MATRIX } = require("../constants/permissionMatrix");
 const BASE_ROLES = [
   {
     name: "Admin",
-    isCustom: false,
-    description: "Full system access, including permission configuration and role management",
+    description: "Full system access, including role assignment",
   },
   {
     name: "HR",
-    isCustom: false,
     description: "Manages employee records, leave, attendance corrections, shifts, and leave types",
   },
   {
     name: "Manager",
-    isCustom: false,
     description: "Manages direct reports — approves leave, sets performance goals, assigns training",
   },
   {
     name: "Employee",
-    isCustom: false,
     description: "Standard user — views own records, submits leave, views assigned training and goals",
   },
 ];

@@ -15,11 +15,6 @@ const Role = sequelize.define(
       allowNull: false,
       unique: true,
     },
-    isCustom: {
-      type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
-    },
     description: {
       type: DataTypes.STRING(255),
       allowNull: true,
@@ -27,7 +22,7 @@ const Role = sequelize.define(
     rank: {
       type: DataTypes.VIRTUAL,
       get() {
-        return rankOf({ name: this.getDataValue("name"), isCustom: this.getDataValue("isCustom") });
+        return rankOf({ name: this.getDataValue("name") });
       },
     },
   },

@@ -196,7 +196,7 @@ const listEmployees = catchAsync(async (req, res) => {
         include: [
           {
             association: "role",
-            attributes: ["id", "name", "isCustom", "rank"],
+            attributes: ["id", "name", "rank"],
             ...(roles && { where: { name: roles }, required: true }),
           },
         ],

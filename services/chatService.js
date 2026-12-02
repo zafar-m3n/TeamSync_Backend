@@ -15,7 +15,7 @@ const notFound = () => new AppError("Conversation not found", 404, "NOT_FOUND");
 // What chat needs to know about a user: role, name and whether they can still take part.
 // Soft-deleted users and employees are kept so old conversations still show a name.
 const chatUserInclude = [
-  { association: "role", attributes: ["id", "name", "isCustom"] },
+  { association: "role", attributes: ["id", "name"] },
   {
     association: "employee",
     attributes: ["id", "fullName", "employmentStatus", "terminationDate", "deletedAt"],
@@ -49,7 +49,7 @@ const isChatActive = (user) =>
 
 // ---- Rules ----
 
-// May `from` start a conversation with `to`, by role alone? Custom roles rank as Employee.
+// May `from` start a conversation with `to`, by role alone?
 // Admin starts only with HR and Managers; nobody else starts with Admin.
 const roleAllowsStart = (fromRole, toRole) => {
   const from = rankOf(fromRole);

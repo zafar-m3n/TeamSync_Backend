@@ -261,7 +261,7 @@ const getDashboard = catchAsync(async (req, res) => {
     return adminDashboard(req, res);
   }
 
-  // 'Employee' and any custom role fall through to the least-privileged layout.
+  // Employee gets the least-privileged layout.
   return employeeDashboard(req, res);
 });
 

@@ -20,7 +20,7 @@ Viewing is scoped: an employee sees their own full profile, a manager sees a red
 
 Each employee has an employment status: Active, Probation, Suspended, Resigned or Terminated. Resigned and Terminated need a termination date. Suspended, or Resigned/Terminated once that date has arrived, deactivates the login and revokes its sessions; a future date is applied by the nightly job. Lists show current employees by default and can filter to former employees, all, or one status. Status is how people leave; deleting an employee (soft delete) is for records created by mistake and is blocked while they still manage direct reports, head a department, or have pending leave.
 
-Accounts can be toggled active/inactive, and HR/Admin can reset a password on someone's behalf; the user is signed out everywhere and gets an email saying so (the email never contains the password). A user can change their own password, which signs out every other session. Acting on another account (editing, deleting, resetting, deactivating, assigning a role) requires outranking it: Admin > HR > Manager > Employee, with custom roles ranked as Employee; Admin can act on anyone.
+Accounts can be toggled active/inactive, and HR/Admin can reset a password on someone's behalf; the user is signed out everywhere and gets an email saying so (the email never contains the password). A user can change their own password, which signs out every other session. Acting on another account (editing, deleting, resetting, deactivating, assigning a role) requires outranking it: Admin > HR > Manager > Employee; Admin can act on anyone.
 
 ### Attendance & Shifts — `/attendance`, `/shifts`
 
@@ -32,7 +32,7 @@ A nightly job settles shifts that have ended: anyone who clocked in but not out 
 
 ### Leave Management — `/leave-types`, `/leave-balances`, `/leave-requests`, `/holidays`
 
-Leave types are a configurable list (name, description) managed by HR/Admin — none are hardcoded. HR/Admin set each employee's balance per leave type per calendar year; there is no carryover between years. Holidays are a managed calendar that every role can view: each holiday is a single day or a range of up to 31 days, and holidays can't overlap. Adding, moving or deleting a holiday recounts every approved request it touches and moves the difference onto that year's used days (remaining can go negative), and removes the nightly job's auto-Absent records on past days it now covers; records with a clock-in or a manual override are kept.
+Leave types are a configurable list (name and default days per year) managed by HR/Admin — none are hardcoded. HR/Admin set each employee's balance per leave type per calendar year; there is no carryover between years. Holidays are a managed calendar that every role can view: each holiday is a single day or a range of up to 31 days, and holidays can't overlap. Adding, moving or deleting a holiday recounts every approved request it touches and moves the difference onto that year's used days (remaining can go negative), and removes the nightly job's auto-Absent records on past days it now covers; records with a clock-in or a manual override are kept.
 
 Leave is counted in working days: the employee's shift working days (Mon–Fri when they have no shift), minus holidays; a half day counts 0.5, and a range across a year boundary is split by year. An employee submits a request (leave type, start and end date, full or half day). It is refused if it overlaps another pending or approved request, covers no working days, or doesn't fit that year's remaining balance after setting aside their other pending requests of the same type. Either the employee's manager or HR/Admin can approve or reject it — one approval is enough, and nobody can act on their own request. Approval re-checks the balance and deducts it. An employee can cancel their own request while it is pending; a manager or HR/Admin can cancel an approved one, which refunds exactly what was deducted. When a half-day request is approved, that day's attendance record is set to Half-day.
 
@@ -48,11 +48,11 @@ A document repository with assignment tracking — not a learning-management sys
 
 ### Roles & Departments — `/roles`, `/departments`
 
-Departments have a name and a designated department head. Each employee belongs to at most one department and reports to at most one manager; the manager is assigned individually and is not automatically the department head. A department cannot be deleted while employees are still assigned to it. Four base roles ship with the system (see below); their names are fixed. Admin can create, rename and delete custom roles, each with its own permission set; a role can't be deleted while users hold it.
+Departments have a name and a designated department head. Each employee belongs to at most one department and reports to at most one manager; the manager is assigned individually and is not automatically the department head. A department cannot be deleted while employees are still assigned to it. There are exactly four roles (see below). They are fixed: `/roles` is read-only, and roles can't be created, renamed or deleted.
 
 ### Permissions — `/permissions`
 
-Access control is a configurable role × module × action matrix stored in the database rather than hardcoded role checks. The system seeds a default matrix matching the access rules described above. Admin can view the full matrix and toggle any entry, individually or in bulk, from a settings screen; Admin cannot switch off its own permission-management access. Every protected endpoint checks the requesting user's role against this matrix on each request. Each role's allowed set is cached in memory and dropped whenever that role's permissions change, so a change takes effect on the next request. Default is deny — a permission with no matching row is refused. The frontend gets the signed-in user's permission list from `/auth/login` and `/auth/me` and shows only what it allows.
+Access control is a role × module × action matrix defined in `constants/permissionMatrix.js` and stored in the `permissions` table, rather than hardcoded role checks. It is read-only at runtime: Admin can view it, but changes are made in code plus a migration. Every protected endpoint checks the requesting user's role against this matrix on each request. Each role's allowed set is cached in memory. Default is deny — a permission with no matching row is refused. The frontend gets the signed-in user's permission list from `/auth/login` and `/auth/me` and shows only what it allows.
 
 ## Roles & Access
 
@@ -60,12 +60,10 @@ Every account holds exactly one role.
 
 | Role | Default access |
 |------|----------------|
-| **Admin** | Full system administration: user accounts, roles, departments, and the permission matrix itself, plus every HR function (employee records, shifts, attendance corrections, holidays, leave types, leave quotas, leave approvals). Can grant any role — including Admin — additional permissions through the matrix. Can create and edit goals and record actuals for any employee except themselves. By default Admin is *not* in the other manager-driven flows (training upload/assignment); those can be added via the matrix if needed. |
+| **Admin** | Full system administration: user accounts, role assignment, departments, and viewing the permission matrix, plus every HR function (employee records, shifts, attendance corrections, holidays, leave types, leave quotas, leave approvals). Can create and edit goals and record actuals for any employee except themselves. By default Admin is *not* in the other manager-driven flows (training upload/assignment); those can be added in the permission matrix code if needed. |
 | **HR** | Employee records and accounts, shifts and shift assignment, attendance corrections, holidays, leave types, leave quotas, and leave approvals. Creates and edits goals and records actuals for any employee except themselves. Sees org-wide data across all modules. |
 | **Manager** | Acts on their direct reports only — approves/rejects/cancels their leave, sets and reviews their performance goals, uploads and assigns training, overrides their Absent attendance. Sees team-scoped data. |
 | **Employee** | Clocks in and out; views their own records; submits and cancels their own pending leave requests; views training and goals assigned to them. |
-
-Admin can also define **custom roles** beyond these four. A custom role starts with no access, and permissions are granted to it entry by entry through the Permissions screen.
 
 ## Tech Stack
 
@@ -89,7 +87,7 @@ Frontend: a separate React (Vite) + Tailwind CSS v4 application with light and d
 ## Architecture Notes
 
 - **Single entry point.** `server.js` configures Express, mounts every route under `/api/v1`, verifies the database connection, schedules the attendance job, and starts listening. There is no `app.js`/`server.js` split.
-- **Permissions are database-driven and reconfigurable at runtime.** Authorization is never tied to literal role names in code — each protected route resolves `(role, module, action)` against the `permissions` table on every request, defaulting to deny. Admins change this live through `/api/v1/permissions`. The seed step only inserts rows that don't already exist, so re-seeding never overwrites configuration an Admin has changed.
+- **Permissions come from code and are checked from the database.** Authorization is never tied to literal role names in routes — each protected route resolves `(role, module, action)` against the `permissions` table on every request, defaulting to deny. The rows mirror `constants/permissionMatrix.js`; a permission change is an edit there plus a migration that updates the rows. `/api/v1/permissions` is read-only.
 - **Attendance is an explicit clock-in/clock-out.** Clock-in and clock-out are their own endpoints (`attendance.clock` permission), keyed to the employee's shift day so overnight shifts work. The nightly job only fills in what was missed.
 - **Nightly job.** `jobs/attendanceCron.js` runs on `NODE_TEAMSYNC_ATTENDANCE_CRON_SCHEDULE` (default `5 0 * * *`) in `NODE_TEAMSYNC_APP_TIMEZONE`. Each run first deactivates accounts whose resignation/termination date has arrived (this also runs once at startup), then settles the last two shift days so overnight shifts are covered: auto clock-out at shift end, and Absent for working days with no record, skipping holidays and approved full-day leave.
 - **Employment status and access.** Suspended, or Resigned/Terminated once the termination date has arrived, deactivates the linked user and revokes their sessions; moving back to an active status restores access.
@@ -172,7 +170,7 @@ npm install
 npm run db:setup
 ```
 
-This applies all migrations, then seeds: it creates the four base roles, seeds the default permission matrix, and creates the first Admin account from `NODE_TEAMSYNC_SEED_ADMIN_EMAIL` / `NODE_TEAMSYNC_SEED_ADMIN_PASSWORD`. It is safe to re-run: it only fills in rows that don't already exist and will not overwrite permission changes made since. Change the bootstrap Admin password after first login (Change password on My Profile). There is no "forgot password" flow; a user who can't sign in asks HR/Admin to reset it.
+This applies all migrations, then seeds: it creates the four base roles, seeds the default permission matrix, and creates the first Admin account from `NODE_TEAMSYNC_SEED_ADMIN_EMAIL` / `NODE_TEAMSYNC_SEED_ADMIN_PASSWORD`. It is safe to re-run: it only fills in rows that don't already exist. Change the bootstrap Admin password after first login (Change password on My Profile). There is no "forgot password" flow; a user who can't sign in asks HR/Admin to reset it.
 
 ### 4. Run
 
