@@ -1,6 +1,7 @@
 const { z } = require("zod");
 const { passwordSchema } = require("./userValidation");
 const { ymdSchema } = require("./dateValidation");
+const { phoneSchema } = require("./phoneValidation");
 const { EMPLOYMENT_STATUSES } = require("../services/employmentStatusService");
 
 const contactSchema = z.object({
@@ -11,7 +12,7 @@ const contactSchema = z.object({
   postalCode: z.string().max(20).optional(),
   emergencyContactName: z.string().max(150).optional(),
   emergencyContactRelationship: z.string().max(50).optional(),
-  emergencyContactPhone: z.string().max(30).optional(),
+  emergencyContactPhone: phoneSchema.optional(),
 });
 
 const bankingSchema = z.object({
@@ -38,7 +39,7 @@ const createEmployeeSchema = z.object({
     fullName: z.string().min(1).max(150),
     dob: z.string().optional(), // 'YYYY-MM-DD'
     gender: z.string().max(20).optional(),
-    phone: z.string().max(30).optional(),
+    phone: phoneSchema.optional(),
     // Employment Details
     departmentId: z.number().int().positive().optional().nullable(),
     designation: z.string().max(100).optional(),
@@ -64,7 +65,7 @@ const updateEmployeeSchema = z.object({
     fullName: z.string().min(1).max(150).optional(),
     dob: z.string().nullable().optional(),
     gender: z.string().max(20).nullable().optional(),
-    phone: z.string().max(30).nullable().optional(),
+    phone: phoneSchema.nullable().optional(),
     departmentId: z.number().int().positive().nullable().optional(),
     designation: z.string().max(100).nullable().optional(),
     dateOfJoining: z.string().nullable().optional(),
