@@ -14,10 +14,6 @@ const LeaveType = sequelize.define(
       allowNull: false,
       unique: true,
     },
-    description: {
-      type: DataTypes.STRING(255),
-      allowNull: true,
-    },
     defaultDays: {
       type: DataTypes.DECIMAL(5, 1),
       allowNull: false,

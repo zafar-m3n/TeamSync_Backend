@@ -4,14 +4,14 @@ const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 
 const createLeaveType = catchAsync(async (req, res) => {
-  const { name, description, defaultDays } = req.body;
+  const { name, defaultDays } = req.body;
 
   const existing = await db.LeaveType.findOne({ where: { name } });
   if (existing) {
     throw new AppError("A leave type with this name already exists", 409, "LEAVE_TYPE_NAME_TAKEN");
   }
 
-  const leaveType = await db.LeaveType.create({ name, description, defaultDays });
+  const leaveType = await db.LeaveType.create({ name, defaultDays });
   return sendSuccess(res, 201, leaveType);
 });
 
@@ -26,7 +26,7 @@ const updateLeaveType = catchAsync(async (req, res) => {
     throw new AppError("Leave type not found", 404, "NOT_FOUND");
   }
 
-  const { name, description } = req.body;
+  const { name } = req.body;
 
   if (name && name !== leaveType.name) {
     const taken = await db.LeaveType.findOne({ where: { name } });
