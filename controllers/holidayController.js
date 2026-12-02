@@ -4,6 +4,7 @@ const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { dayjs, nowTz } = require("../utils/time");
+const { applyHolidayChange } = require("../services/holidayImpactService");
 
 const MAX_HOLIDAY_DAYS = 31;
 
@@ -11,10 +12,14 @@ const calendarDays = (startDate, endDate) => dayjs(endDate).diff(dayjs(startDate
 
 const describe = (h) => (h.startDate === h.endDate ? h.startDate : `${h.startDate} to ${h.endDate}`);
 
-const toResponse = (holiday) => {
+const rangeOf = (h) => ({ startDate: h.startDate, endDate: h.endDate });
+
+const toResponse = (holiday, impact) => {
   const plain = holiday.get({ plain: true });
-  return { ...plain, days: calendarDays(plain.startDate, plain.endDate) };
+  return { ...plain, days: calendarDays(plain.startDate, plain.endDate), ...(impact && { impact }) };
 };
+
+const NO_IMPACT = { leaveRequestsAdjusted: 0, absencesCleared: 0 };
 
 const invalidRange = (message) =>
   new AppError("Validation failed", 400, "VALIDATION_ERROR", [{ field: "endDate", message }]);
@@ -76,16 +81,18 @@ const createHoliday = catchAsync(async (req, res) => {
   const { name, startDate, endDate = startDate } = req.body;
   const range = { startDate, endDate };
   assertValidRange(range);
-  const holiday = await db.sequelize.transaction(async (t) => {
+  const [holiday, impact] = await db.sequelize.transaction(async (t) => {
     await assertNoOverlap(range, null, t);
-    return db.Holiday.create({ name, ...range }, { transaction: t });
+    const created = await db.Holiday.create({ name, ...range }, { transaction: t });
+    return [created, await applyHolidayChange({ before: null, after: range }, t)];
   });
-  return sendSuccess(res, 201, toResponse(holiday));
+  return sendSuccess(res, 201, toResponse(holiday, impact));
 });
 
 const updateHoliday = catchAsync(async (req, res) => {
-  const holiday = await db.sequelize.transaction(async (t) => {
+  const [holiday, impact] = await db.sequelize.transaction(async (t) => {
     const existing = await findHoliday(req.params.id, t);
+    const before = rangeOf(existing);
     const { name, startDate, endDate } = req.body;
     // A new start without an end makes it a single day.
     const range = {
@@ -94,18 +101,20 @@ const updateHoliday = catchAsync(async (req, res) => {
     };
     assertValidRange(range);
     await assertNoOverlap(range, existing.id, t);
-    return existing.update({ ...(name !== undefined && { name }), ...range }, { transaction: t });
+    await existing.update({ ...(name !== undefined && { name }), ...range }, { transaction: t });
+    const moved = before.startDate !== range.startDate || before.endDate !== range.endDate;
+    return [existing, moved ? await applyHolidayChange({ before, after: range }, t) : NO_IMPACT];
   });
-  return sendSuccess(res, 200, toResponse(holiday));
+  return sendSuccess(res, 200, toResponse(holiday, impact));
 });
 
 const deleteHoliday = catchAsync(async (req, res) => {
-  const holiday = await db.sequelize.transaction(async (t) => {
+  const [holiday, impact] = await db.sequelize.transaction(async (t) => {
     const existing = await findHoliday(req.params.id, t);
     await existing.destroy({ transaction: t });
-    return existing;
+    return [existing, await applyHolidayChange({ before: rangeOf(existing), after: null }, t)];
   });
-  return sendDeleted(res, holiday.id, "Holiday deleted");
+  return sendDeleted(res, holiday.id, "Holiday deleted", { impact });
 });
 
 module.exports = { listHolidays, createHoliday, updateHoliday, deleteHoliday };

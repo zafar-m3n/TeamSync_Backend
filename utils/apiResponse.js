@@ -14,8 +14,8 @@ const sendWithMessage = (res, data, message) => {
   return res.status(200).json(response);
 };
 
-// A delete returns the removed resource's id.
-const sendDeleted = (res, id, message) => sendWithMessage(res, { id }, message);
+// A delete returns the removed resource's id, plus any extra fields.
+const sendDeleted = (res, id, message, extra = {}) => sendWithMessage(res, { id, ...extra }, message);
 
 // An action with no resource to return.
 const sendAction = (res, message) => sendWithMessage(res, null, message);
