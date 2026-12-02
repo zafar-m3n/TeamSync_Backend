@@ -1,5 +1,6 @@
 const AppError = require("../utils/AppError");
 const { dayjs, TZ, nowTz } = require("../utils/time");
+const { holidayDateSet, isWorkingDay, workingDaysOf } = require("./workingDayService");
 
 const addDays = (day, n) => dayjs(day).add(n, "day").format("YYYY-MM-DD");
 
@@ -115,14 +116,40 @@ const clockOut = async (employeeId, now = nowTz()) => {
   });
 };
 
+// The dashboard's "you haven't clocked in" reminder: the shift day is one of the shift's
+// working days, isn't a holiday, isn't covered by approved full-day leave, the shift has
+// started, and there's no clock-in yet. (No shift means no shift day, so no reminder.)
+const shouldRemindClockIn = ({ shift, day, now, record, holidays, onFullDayLeave }) =>
+  !record?.clockIn &&
+  isWorkingDay(day, workingDaysOf(shift), holidays) &&
+  !onFullDayLeave &&
+  !now.isBefore(shiftWindow(shift, day).start);
+
+const onFullDayLeave = async (employeeId, day) => {
+  const db = require("../models");
+  const { Op } = db.Sequelize;
+  const count = await db.LeaveRequest.count({
+    where: {
+      employeeId,
+      status: "Approved",
+      isHalfDay: false,
+      startDate: { [Op.lte]: day },
+      endDate: { [Op.gte]: day },
+    },
+  });
+  return count > 0;
+};
+
 const clockStatus = async (employeeId, now = nowTz()) => {
   const { shift, day, record, open } = await loadClockState(employeeId, now);
+  const [holidays, onLeave] = await Promise.all([holidayDateSet(day, day), onFullDayLeave(employeeId, day)]);
   return {
     shiftDay: day,
     shift: { name: shift.name, startTime: shift.startTime, endTime: shift.endTime },
     record,
     canClockIn: !record?.clockIn,
     canClockOut: Boolean(open && !open.clockOut),
+    shouldClockIn: shouldRemindClockIn({ shift, day, now, record, holidays, onFullDayLeave: onLeave }),
   };
 };
 
@@ -145,4 +172,5 @@ module.exports = {
   clockOut,
   clockStatus,
   currentRecord,
+  shouldRemindClockIn,
 };
