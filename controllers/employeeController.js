@@ -12,6 +12,7 @@ const { sendUpload } = require("../utils/uploads");
 const { getRequesterEmployee } = require("../services/requesterService");
 const { assertCanAssignRole, assertOutranks } = require("../services/roleRankService");
 const { setEmployeeShift } = require("../services/shiftAssignmentService");
+const { issueEmployeeCode, previewEmployeeCode } = require("../services/employeeCodeService");
 const { afterResponse, notifyShiftChanged } = require("../services/notificationService");
 const {
   blocksAccess,
@@ -101,7 +102,6 @@ const createEmployee = catchAsync(async (req, res) => {
     email,
     initialPassword,
     roleId,
-    employeeCode,
     contact,
     banking,
     ...basicAndEmployment
@@ -118,14 +118,6 @@ const createEmployee = catchAsync(async (req, res) => {
     );
   }
 
-  if (await isValueTaken(db.Employee, "employeeCode", employeeCode)) {
-    throw new AppError(
-      "Employee code belongs to an existing or deleted employee",
-      409,
-      "EMPLOYEE_CODE_TAKEN",
-    );
-  }
-
   await assertReferencesExist(basicAndEmployment);
 
   const status = resolveStatusFields(NEW_EMPLOYEE_STATUS, basicAndEmployment);
@@ -138,6 +130,7 @@ const createEmployee = catchAsync(async (req, res) => {
       { transaction: t },
     );
 
+    const employeeCode = await issueEmployeeCode(t);
     const createdEmployee = await db.Employee.create(
       { ...basicAndEmployment, ...status, employeeCode, userId: createdUser.id },
       { transaction: t },
@@ -163,6 +156,10 @@ const createEmployee = catchAsync(async (req, res) => {
     employee,
     user: { id: user.id, email: user.email, roleId: user.roleId },
   });
+});
+
+const getNextEmployeeCode = catchAsync(async (req, res) => {
+  return sendSuccess(res, 200, { employeeCode: await previewEmployeeCode() });
 });
 
 const listEmployees = catchAsync(async (req, res) => {
@@ -280,20 +277,6 @@ const updateEmployee = catchAsync(async (req, res) => {
         "Email belongs to an existing or deleted account",
         409,
         "EMAIL_TAKEN",
-      );
-    }
-  }
-
-  if (employeeFields.employeeCode && employeeFields.employeeCode !== employee.employeeCode) {
-    if (
-      await isValueTaken(db.Employee, "employeeCode", employeeFields.employeeCode, {
-        excludeId: employee.id,
-      })
-    ) {
-      throw new AppError(
-        "Employee code belongs to an existing or deleted employee",
-        409,
-        "EMPLOYEE_CODE_TAKEN",
       );
     }
   }
@@ -509,6 +492,7 @@ const assignShift = catchAsync(async (req, res) => {
 
 module.exports = {
   createEmployee,
+  getNextEmployeeCode,
   listEmployees,
   getMyProfile,
   getTeam,

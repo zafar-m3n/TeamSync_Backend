@@ -35,8 +35,7 @@ const createEmployeeSchema = z.object({
     email: z.string().email(),
     initialPassword: passwordSchema,
     roleId: z.number().int().positive(),
-    // Basic Information
-    employeeCode: z.string().min(1).max(30),
+    // Basic Information (the employee code is assigned by the server)
     fullName: z.string().min(1).max(150),
     dob: z.string().optional(), // 'YYYY-MM-DD'
     gender: z.string().max(20).optional(),
@@ -62,7 +61,6 @@ const updateEmployeeSchema = z.object({
   body: z.object({
     email: z.string().email().optional(),
     roleId: z.number().int().positive().optional(),
-    employeeCode: z.string().min(1).max(30).optional(),
     fullName: z.string().min(1).max(150).optional(),
     dob: z.string().nullable().optional(),
     gender: z.string().max(20).nullable().optional(),

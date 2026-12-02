@@ -34,6 +34,8 @@ router.get(
   employeeController.listEmployees,
 );
 
+router.get("/next-code", verifyToken, checkPermission("employees", "create"), employeeController.getNextEmployeeCode);
+
 router.get("/me", verifyToken, checkPermission("employees", "view_own"), employeeController.getMyProfile);
 
 router.get("/team", verifyToken, checkPermission("employees", "view_team"), employeeController.getTeam);
