@@ -13,15 +13,19 @@ const Holiday = sequelize.define(
       type: DataTypes.STRING(100),
       allowNull: false,
     },
-    date: {
+    startDate: {
       type: DataTypes.DATEONLY,
       allowNull: false,
-      unique: true,
+    },
+    endDate: {
+      type: DataTypes.DATEONLY,
+      allowNull: false,
     },
   },
   {
     tableName: "holidays",
     timestamps: true,
+    indexes: [{ name: "idx_holidays_range", fields: ["start_date", "end_date"] }],
   },
 );
 
