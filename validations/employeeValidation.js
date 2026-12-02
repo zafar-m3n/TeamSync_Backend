@@ -1,14 +1,14 @@
 const { z } = require("zod");
 const { passwordSchema } = require("./userValidation");
 const { ymdSchema } = require("./dateValidation");
-const { phoneSchema } = require("./phoneValidation");
+const { countrySchema, phoneSchema } = require("./locationValidation");
 const { EMPLOYMENT_STATUSES } = require("../services/employmentStatusService");
 
 const contactSchema = z.object({
   addressLine1: z.string().max(150).optional(),
   addressLine2: z.string().max(150).optional(),
   state: z.string().max(100).optional(),
-  country: z.string().max(100).optional(),
+  country: countrySchema.optional(),
   postalCode: z.string().max(20).optional(),
   emergencyContactName: z.string().max(150).optional(),
   emergencyContactRelationship: z.string().max(50).optional(),
