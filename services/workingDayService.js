@@ -23,7 +23,7 @@ const countWorkingDays = ({ startDate, endDate, isHalfDay }, workingDays, holida
   return { total, byYear };
 };
 
-// Every day in from–to covered by a holiday, as a Set of 'YYYY-MM-DD'. Ranges are
+// Every day in fromâ€“to covered by a holiday, as a Set of 'YYYY-MM-DD'. Ranges are
 // expanded into single days and clipped to the window.
 const holidayDateSet = async (from, to, { transaction } = {}) => {
   const db = require("../models");
