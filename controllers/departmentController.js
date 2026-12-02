@@ -5,6 +5,7 @@ const catchAsync = require("../utils/catchAsync");
 const { sendSuccess, sendDeleted } = require("../utils/apiResponse");
 const { parsePagination, buildPaginationMeta } = require("../utils/pagination");
 const isValueTaken = require("../utils/isValueTaken");
+const { assertDepartmentHead } = require("../services/departmentHeadService");
 
 const createDepartment = catchAsync(async (req, res) => {
   const { name, departmentHeadId } = req.body;
@@ -18,10 +19,7 @@ const createDepartment = catchAsync(async (req, res) => {
   }
 
   if (departmentHeadId != null) {
-    const employee = await db.Employee.findByPk(departmentHeadId);
-    if (!employee) {
-      throw new AppError("Employee not found", 404, "EMPLOYEE_NOT_FOUND");
-    }
+    await assertDepartmentHead(departmentHeadId);
   }
 
   const department = await db.Department.create({ name, departmentHeadId });
@@ -78,11 +76,9 @@ const updateDepartment = catchAsync(async (req, res) => {
     }
   }
 
-  if (departmentHeadId != null) {
-    const employee = await db.Employee.findByPk(departmentHeadId);
-    if (!employee) {
-      throw new AppError("Employee not found", 404, "EMPLOYEE_NOT_FOUND");
-    }
+  // Only a new head is checked, so renaming a department keeps a head whose role changed since.
+  if (departmentHeadId != null && departmentHeadId !== department.departmentHeadId) {
+    await assertDepartmentHead(departmentHeadId);
   }
 
   await department.update(req.body);

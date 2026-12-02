@@ -7,6 +7,7 @@ const { checkPermission } = require("../middleware/permission");
 const validate = require("../middleware/validate");
 const { createUploader } = require("../config/multer");
 const {
+  listEmployeesSchema,
   createEmployeeSchema,
   updateEmployeeSchema,
   deleteEmployeeSchema,
@@ -25,7 +26,13 @@ router.post(
   employeeController.createEmployee,
 );
 
-router.get("/", verifyToken, checkPermission("employees", "view_all"), employeeController.listEmployees);
+router.get(
+  "/",
+  verifyToken,
+  checkPermission("employees", "view_all"),
+  validate(listEmployeesSchema),
+  employeeController.listEmployees,
+);
 
 router.get("/me", verifyToken, checkPermission("employees", "view_own"), employeeController.getMyProfile);
 

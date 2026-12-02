@@ -179,15 +179,28 @@ const listEmployees = catchAsync(async (req, res) => {
     ];
   }
 
+  const roles = req.validatedQuery?.role;
   const { rows, count } = await db.Employee.findAndCountAll({
     where,
     limit,
     offset,
     order: [["fullName", "ASC"]],
+    distinct: true,
     include: [
       "department",
       "shift",
-      { association: "user", attributes: ["id"], include: [{ association: "role", attributes: ["id", "name", "isCustom", "rank"] }] },
+      {
+        association: "user",
+        attributes: ["id"],
+        required: Boolean(roles),
+        include: [
+          {
+            association: "role",
+            attributes: ["id", "name", "isCustom", "rank"],
+            ...(roles && { where: { name: roles }, required: true }),
+          },
+        ],
+      },
     ],
   });
 

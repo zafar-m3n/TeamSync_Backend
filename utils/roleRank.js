@@ -8,4 +8,6 @@ const outranksAll = (role) => rankOf(role) === ROLE_RANK.Admin;
 
 const outranks = (role, targetRole) => outranksAll(role) || rankOf(role) > rankOf(targetRole);
 
-module.exports = { rankOf, outranksAll, outranks };
+const ROLE_NAMES = Object.keys(ROLE_RANK);
+
+module.exports = { ROLE_NAMES, rankOf, outranksAll, outranks };

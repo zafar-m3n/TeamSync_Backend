@@ -3,6 +3,7 @@ const { passwordSchema } = require("./userValidation");
 const { ymdSchema } = require("./dateValidation");
 const { countrySchema, phoneSchema } = require("./locationValidation");
 const { EMPLOYMENT_STATUSES } = require("../services/employmentStatusService");
+const { ROLE_NAMES } = require("../utils/roleRank");
 
 const contactSchema = z.object({
   addressLine1: z.string().max(150).optional(),
@@ -79,6 +80,17 @@ const updateEmployeeSchema = z.object({
   }),
 });
 
+// ?role=HR,Manager -> ["HR", "Manager"]; other list params are read as before.
+const listEmployeesSchema = z.object({
+  query: z.object({
+    role: z
+      .string()
+      .transform((v) => v.split(",").map((r) => r.trim()).filter(Boolean))
+      .pipe(z.array(z.enum(ROLE_NAMES)).min(1))
+      .optional(),
+  }),
+});
+
 const deleteEmployeeSchema = z.object({
   params: z.object({ id: z.coerce.number().int().positive() }),
 });
@@ -103,6 +115,7 @@ const assignShiftSchema = z.object({
 });
 
 module.exports = {
+  listEmployeesSchema,
   createEmployeeSchema,
   updateEmployeeSchema,
   deleteEmployeeSchema,
