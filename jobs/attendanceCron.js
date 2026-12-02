@@ -3,7 +3,7 @@ const logger = require("../utils/logger");
 const { dayjs, TZ, nowTz } = require("../utils/time");
 const { applyDueTerminations, LEAVING_STATUSES } = require("../services/employmentStatusService");
 const { shiftWindow } = require("../services/attendanceService");
-const { isWorkingDay } = require("../services/workingDayService");
+const { isWorkingDay, holidayDateSet } = require("../services/workingDayService");
 
 const WORKING_STATUSES = ["Active", "Probation"];
 // Leavers still serving notice work until their termination date (the first day
@@ -20,7 +20,7 @@ const settleShiftDays = async (now) => {
   const days = DAYS_BACK.map((n) => now.subtract(n, "day").format("YYYY-MM-DD"));
   const [first, last] = [days[0], days[days.length - 1]];
 
-  const [employees, records, leaves, holidays] = await Promise.all([
+  const [employees, records, leaves, holidaySet] = await Promise.all([
     db.Employee.findAll({
       where: {
         shiftId: { [Op.ne]: null },
@@ -53,10 +53,9 @@ const settleShiftDays = async (now) => {
       },
       attributes: ["employeeId", "startDate", "endDate"],
     }),
-    db.Holiday.findAll({ where: { date: { [Op.between]: [first, last] } }, attributes: ["date"] }),
+    holidayDateSet(first, last),
   ]);
 
-  const holidaySet = new Set(holidays.map((h) => h.date));
   const recordOf = new Map(records.map((r) => [`${r.employeeId}|${r.date}`, r]));
   const onLeave = (employeeId, day) =>
     leaves.some((l) => l.employeeId === employeeId && l.startDate <= day && l.endDate >= day);

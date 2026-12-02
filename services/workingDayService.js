@@ -23,15 +23,24 @@ const countWorkingDays = ({ startDate, endDate, isHalfDay }, workingDays, holida
   return { total, byYear };
 };
 
-const loadHolidays = async (startDate, endDate, { transaction } = {}) => {
+// Every day in from–to covered by a holiday, as a Set of 'YYYY-MM-DD'. Ranges are
+// expanded into single days and clipped to the window.
+const holidayDateSet = async (from, to, { transaction } = {}) => {
   const db = require("../models");
   const { Op } = db.Sequelize;
   const rows = await db.Holiday.findAll({
-    where: { date: { [Op.between]: [startDate, endDate] } },
-    attributes: ["date"],
+    where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
+    attributes: ["startDate", "endDate"],
     transaction,
   });
-  return new Set(rows.map((h) => h.date));
+  const days = new Set();
+  for (const { startDate, endDate } of rows) {
+    const last = dayjs(endDate < to ? endDate : to);
+    for (let d = dayjs(startDate > from ? startDate : from); !d.isAfter(last, "day"); d = d.add(1, "day")) {
+      days.add(d.format("YYYY-MM-DD"));
+    }
+  }
+  return days;
 };
 
 // Working days a leave range costs this employee: their shift's days, minus holidays.
@@ -42,7 +51,7 @@ const leaveDaysFor = async (employeeId, range, { transaction } = {}) => {
     include: { association: "shift", attributes: ["workingDays"] },
     transaction,
   });
-  const holidays = await loadHolidays(range.startDate, range.endDate, { transaction });
+  const holidays = await holidayDateSet(range.startDate, range.endDate, { transaction });
   return countWorkingDays(range, workingDaysOf(employee?.shift), holidays);
 };
 
@@ -65,7 +74,7 @@ const leaveDaysForMany = async (requests, { transaction } = {}) => {
   const daysByEmployee = new Map(employees.map((e) => [e.id, workingDaysOf(e.shift)]));
   const from = requests.reduce((min, r) => (r.startDate < min ? r.startDate : min), requests[0].startDate);
   const to = requests.reduce((max, r) => (r.endDate > max ? r.endDate : max), requests[0].endDate);
-  const holidays = await loadHolidays(from, to, { transaction });
+  const holidays = await holidayDateSet(from, to, { transaction });
 
   for (const r of requests) {
     const workingDays = daysByEmployee.get(r.employeeId) ?? DEFAULT_WORKING_DAYS;
@@ -74,4 +83,4 @@ const leaveDaysForMany = async (requests, { transaction } = {}) => {
   return result;
 };
 
-module.exports = { leaveDaysForMany, isWorkingDay, leaveDaysFor };
+module.exports = { leaveDaysForMany, isWorkingDay, leaveDaysFor, holidayDateSet, countWorkingDays, workingDaysOf };
