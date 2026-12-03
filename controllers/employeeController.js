@@ -188,7 +188,7 @@ const listEmployees = catchAsync(async (req, res) => {
       "shift",
       {
         association: "user",
-        attributes: ["id"],
+        attributes: ["id", "email"],
         required: Boolean(roles),
         include: [
           {

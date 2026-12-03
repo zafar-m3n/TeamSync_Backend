@@ -43,7 +43,7 @@ const listUsers = catchAsync(async (req, res) => {
     limit,
     offset,
     order: [["email", "ASC"]],
-    include: "role",
+    include: ["role", { association: "employee", attributes: ["id", "fullName"] }],
     attributes: { exclude: db.User.SECRET_ATTRIBUTES },
   });
 
